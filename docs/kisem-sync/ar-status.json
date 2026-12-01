@@ -599,6 +599,12 @@
   "at": "2026-11-18",
   "note": "KISEM server folders"
  },
+ "KU-261117-1313-CON": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "KISEM's on-screen watermark: none in AR"
+ },
  "KU-261117-1140-ZERO": {
   "status": "ported",
   "ar_ref": "ares-cooling 420b046",
@@ -676,6 +682,12 @@
   "ar_ref": "",
   "at": "2026-11-18",
   "note": "KISEM's website; AR has its own (AR-Enterprise-website-design)"
+ },
+ "KU-261117-1101-CON": {
+  "status": "pr-open",
+  "ar_ref": "ares-ops 30fb33f",
+  "at": "2026-12-01",
+  "note": ""
  },
  "KU-261116-1904-THX": {
   "status": "not-applicable",
@@ -1043,6 +1055,12 @@
   "at": "2026-11-18",
   "note": ""
  },
+ "KU-261114-2231-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
  "KU-261114-2225-CON": {
   "status": "not-applicable",
   "ar_ref": "",
@@ -1150,6 +1168,12 @@
   "ar_ref": "",
   "at": "2026-11-18",
   "note": "Inventory WTEA (no AR app)"
+ },
+ "KU-261114-1722-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261114-1719-ZERO": {
   "status": "ported",
@@ -1295,6 +1319,24 @@
   "at": "2026-11-18",
   "note": "KISEM's website; AR has its own (AR-Enterprise-website-design)"
  },
+ "KU-261113-1710-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
+ "KU-261113-1630-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
+ "KU-261113-1608-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
  "KU-261113-1526-PMN-2": {
   "status": "ported",
   "ar_ref": "report_studio_ares d044986",
@@ -1319,11 +1361,29 @@
   "at": "2026-11-18",
   "note": ""
  },
+ "KU-261113-1506-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
+ "KU-261113-1143-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
  "KU-261113-1033-DL": {
   "status": "not-applicable",
   "ar_ref": "",
   "at": "2026-11-18",
   "note": "KISEM's download page; AR has its own (AR-Enterprise-APPS-Repo-)"
+ },
+ "KU-261113-1027-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261113-1017-PMN": {
   "status": "ported",
@@ -1421,6 +1481,12 @@
   "at": "2026-11-18",
   "note": ""
  },
+ "KU-261112-2026-CON": {
+  "status": "pr-open",
+  "ar_ref": "ares-ops 30fb33f",
+  "at": "2026-12-01",
+  "note": ""
+ },
  "KU-261112-2023-CON": {
   "status": "not-applicable",
   "ar_ref": "",
@@ -1432,6 +1498,12 @@
   "ar_ref": "",
   "at": "2026-11-20",
   "note": "Inventory WTEA: not in AR (decided)"
+ },
+ "KU-261112-1722-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261112-1719-SITE": {
   "status": "not-applicable",
@@ -1492,6 +1564,12 @@
   "ar_ref": "ares-ops a4438b1",
   "at": "2026-11-18",
   "note": ""
+ },
+ "KU-261104-1726-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261104-1710-PMN": {
   "status": "ported",
@@ -1679,6 +1757,12 @@
   "at": "2026-11-18",
   "note": ""
  },
+ "KU-261103-1727-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
  "KU-261103-1715-ACMP": {
   "status": "ported",
   "ar_ref": "ares-air ccf6cf2",
@@ -1696,6 +1780,18 @@
   "ar_ref": "report_studio_ares d044986",
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
+ },
+ "KU-261103-0922-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
+ "KU-261103-0917-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261103-0915-ZERO": {
   "status": "ported",
@@ -2651,11 +2747,29 @@
   "at": "2026-11-18",
   "note": "in the KISEM code Motor Pulse was ported from (port-app.mjs)"
  },
+ "KU-261030-1834-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
+ "KU-261030-1828-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
+ },
  "KU-261030-1819-CON": {
   "status": "ported",
   "ar_ref": "ares-ops 17c53f0",
   "at": "2026-11-18",
   "note": ""
+ },
+ "KU-261030-1805-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261030-1802-CON": {
   "status": "not-applicable",
@@ -2692,6 +2806,12 @@
   "ar_ref": "",
   "at": "2026-11-18",
   "note": "eassiitgn.page"
+ },
+ "KU-261030-1246-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
  "KU-261030-1243-CON": {
   "status": "ported",
