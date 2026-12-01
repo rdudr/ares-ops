@@ -10,7 +10,7 @@ the company's page; "Enter data" opens it in its own window.
 |---|---|
 | Screens | `public/ledger.js` |
 | All the arithmetic | `public/ledger-calc.js` (screens, report, Excel and tests all use it) |
-| Reading bills | `public/ledger-ocr.js`, with pdf.js and tesseract.js in `public/vendor/ocr` |
+| Reading bills | `public/ledger-ocr.js`, with pdf.js in `public/vendor/ocr` and PaddleOCR in `public/vendor/paddle` (built by `tools/bundle-paddle.mjs`) |
 | DEFRA factors | `public/ledger-factors.json`, made by `tools/build-ghg-factors.py` |
 | Saving, company data | `lib/routes-ledger.js` |
 | CEA versions and the daily check | `lib/cea.js` |
@@ -71,10 +71,21 @@ grids that are not read; a custom line takes any factor with its source.
 
 ## Security
 
-Bills stay on the Console: the readers are served from it, nothing comes from a CDN. Only the files in
-`/vendor/ocr/` may run WebAssembly; the Console page itself keeps its strict policy. AI reading of a bill
-stays off until the server is set up for it, needs the client's consent each time the page is opened,
-fills only empty fields, and every figure still needs a person to verify it.
+Bills stay on the Console: the readers are served from it, nothing comes from a CDN, and no bill goes
+to an AI service. Only the files in `/vendor/ocr/` and `/vendor/paddle/` may run WebAssembly; the
+Console page itself keeps its strict policy, and the reader never evaluates text as code. Every figure
+read still needs a person to verify it against the bill's picture.
+
+## Reading bills
+
+Text PDFs are read from their text. Scans and photos are read by PaddleOCR (PP-OCRv6 small, ONNX
+Runtime WebAssembly) in workers on the person's own browser, the only picture reader: the first use
+downloads about 55 MB, then the browser keeps it. Several readers run side by side (one per spare core,
+at most six), and each page is cut into bands read together. A page that reads as noise is turned a
+quarter at a time. If PaddleOCR cannot start in a browser, the bill is typed in from its picture.
+PaddleOCR often reads the small commas of Indian digit grouping as points; they are put back
+(`fixGroupingPoints`). To change the PaddleOCR, ONNX Runtime or model version: `npm install`, then
+`node tools/bundle-paddle.mjs`, and commit `public/vendor/paddle/`.
 
 ## The report
 

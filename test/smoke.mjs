@@ -1152,10 +1152,31 @@ await step('Energy Ledger: a company saves its data, a stale page is refused, it
 await step('Energy Ledger: its files are served, and only the OCR files may run WebAssembly', async () => {
   const page = await fetch(`${base}/`);
   assert.ok(!page.headers.get('content-security-policy').includes('wasm'));
-  for (const p of ['/ledger.js', '/ledger-calc.js', '/ledger-ocr.js', '/ledger-xlsx-worker.js', '/ledger-factors.json', '/icons/bills.png', '/vendor/xlsx.full.min.js', '/vendor/ocr/pdf.min.js', '/vendor/ocr/eng.traineddata.gz'])
+  for (const p of ['/ledger.js', '/ledger-calc.js', '/ledger-ocr.js', '/ledger-xlsx-worker.js', '/ledger-factors.json', '/icons/bills.png', '/vendor/xlsx.full.min.js', '/vendor/ocr/pdf.min.js'])
     assert.equal((await fetch(base + p)).status, 200, p);
-  assert.match((await fetch(`${base}/vendor/ocr/worker.min.js`)).headers.get('content-security-policy'), /wasm-unsafe-eval/);
+  assert.match((await fetch(`${base}/vendor/ocr/pdf.worker.min.js`)).headers.get('content-security-policy'), /wasm-unsafe-eval/);
   assert.equal((await fetch(`${base}/vendor/ocr/../../server.js`)).status, 404);
+  // PaddleOCR is the only picture reader: Tesseract is gone.
+  assert.equal((await fetch(`${base}/vendor/ocr/tesseract.min.js`)).status, 404);
+  // The PaddleOCR reader: served from the Console, WebAssembly allowed for it alone, never evaluating text as code.
+  for (const p of ['/vendor/paddle/paddle-worker.js', '/vendor/paddle/ort-wasm-simd-threaded.wasm', '/vendor/paddle/PP-OCRv6_small_det.tar', '/vendor/paddle/PP-OCRv6_small_rec.tar']) {
+    const r = await fetch(base + p);
+    assert.equal(r.status, 200, p);
+    assert.match(r.headers.get('content-security-policy'), /script-src 'self' 'wasm-unsafe-eval'/, p);
+    assert.doesNotMatch(r.headers.get('content-security-policy'), / 'unsafe-eval'/, p); // only 'wasm-unsafe-eval'
+    await r.body.cancel();
+  }
+  assert.doesNotMatch(fs.readFileSync(new URL('../public/vendor/paddle/paddle-worker.js', import.meta.url), 'utf8'), /new Function\(|\beval\(/);
+  assert.doesNotMatch(fs.readFileSync(new URL('../public/ledger-ocr.js', import.meta.url), 'utf8'), /tesseract/i);
+  assert.equal((await fetch(`${base}/vendor/paddle/VERSION.txt`)).status, 404);
+});
+
+await step('Energy Ledger: PaddleOCR\'s points in Indian digit grouping become commas again; real decimals stay', async () => {
+  const { fixGroupingPoints } = await import('../public/ledger-ocr.js');
+  const cases = { 'Rs.2.072.657.60': 'Rs.2072657.60', 'Rs.2.072.657 60': 'Rs.2072657.60', 'Rs,261.800.00': 'Rs,261800.00', '405.069kVAh': '405069kVAh',
+    '36.428 kWh': '36428 kWh', '1.234.567': '1234567', '0.984': '0.984', '666.7 kVA': '666.7 kVA', '12.345 kVA': '12.345 kVA',
+    '189670.000 KWH': '189670.000 KWH', 'Rs. 3,087,178.57': 'Rs. 3,087,178.57', '24501-00913-7': '24501-00913-7', '5.15 18,91,172.70': '5.15 18,91,172.70' };
+  for (const [from, to] of Object.entries(cases)) assert.equal(fixGroupingPoints(from), to, from);
 });
 
 

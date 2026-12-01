@@ -16,7 +16,11 @@
     "@anthropic-ai/sdk": "0.133.0"
   },
   "devDependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2",
     "esbuild": "^0.25.10",
     "zustand": "^5.0.8"
+  },
+  "overrides": {
+    "onnxruntime-web": "1.24.3"
   }
 }

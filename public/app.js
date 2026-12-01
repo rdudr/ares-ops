@@ -2944,7 +2944,7 @@ function editRecord(r, onSaved) {
         payload[k] = el.value;
       }
     }
-    await api('PUT', `/api/records/${encodeURIComponent(r.id)}`, { payload, tag: val(f, '__tag') || null });
+    await api('PUT', `/api/records/${encodeURIComponent(r.id)}`, { payload, tag: val(f, '__tag') || null, base_version: r.version ?? null });
     toast('Record saved');
     onSaved();
   }, { submitLabel: 'Save changes' });

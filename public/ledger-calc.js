@@ -433,9 +433,36 @@ export function baselineCalc(b) {
   return { rows, total: T, months: n, basis, unit, basisLabel: basis === 1 ? unit : basis === 1000 ? `1,000 ${unit}` : `lakh ${unit}`, hasProd: !!(T.prod && T.prod > 0) };
 }
 
-/** Grid kWh from the bills into the baseline: adds the month, and fills a cell a person has not typed over. */
+/** The months that have a bill with units on it, as "2025-04" keys. */
+export function billedMonths(billsPayload) {
+  const out = new Set();
+  for (const r of billsPayload?.rows || []) {
+    const p = parseMonth(r.month);
+    if (p && num(r.kwh) !== null) out.add(monthKey(p.y, p.m));
+  }
+  return out;
+}
+
+/** True when a baseline month holds no figure at all. */
+export function baselineMonthEmpty(b, key) {
+  const has = o => num(o?.[key]) !== null;
+  return !has(b.production) && !has(b.grid) && !has(b.water) &&
+    !(b.elecSources || []).some(s => has(s.values)) && !(b.fuels || []).some(f => has(f.values));
+}
+
+/** Grid kWh from the bills into the baseline: adds the month, and fills a cell a person has not typed over.
+ *  Units that came from a bill go again when that bill is deleted, and so does the month if nothing
+ *  else is left in it, so a deleted bill never stays behind in the baseline. */
 export function billsIntoBaseline(billsPayload, b) {
   let changed = false;
+  const billed = billedMonths(billsPayload);
+  for (const key of Object.keys(b.gridAuto || {})) {
+    if (billed.has(key)) continue;
+    delete b.gridAuto[key];
+    delete b.grid[key];
+    if (baselineMonthEmpty(b, key)) b.months = b.months.filter(q => monthKey(q.y, q.m) !== key);
+    changed = true;
+  }
   for (const r of billsPayload.rows || []) {
     const p = parseMonth(r.month), kwh = num(r.kwh);
     if (!p || kwh === null) continue;

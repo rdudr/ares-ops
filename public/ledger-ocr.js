@@ -1,7 +1,7 @@
 // Energy Ledger: reads electricity bills in the browser. Text PDFs are read directly; photographs and
 // scanned PDFs go through OCR. The label matching below is Report Studio's (src/p15_bills.js), kept word for
-// word so both read a bill the same way (the Ledger adds kVARh and TOU discount units); only the loading differs: pdf.js and tesseract.js are served
-// by the Console itself (public/vendor/ocr), so bills never leave the Console for a CDN and it works
+// word so both read a bill the same way (the Ledger adds kVARh and TOU discount units); only the loading differs: pdf.js and PaddleOCR are served
+// by the Console itself (public/vendor/ocr and public/vendor/paddle), so bills never leave the Console for a CDN and it works
 // under the Console's security policy. OCR is an assistant: every figure is checked by a person.
 const num = v => { const n = v === null || v === undefined || v === '' ? NaN : parseFloat(String(v).replace(/,/g, '')); return Number.isFinite(n) ? n : null; };
 const loadImg = url => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That picture could not be opened.')); i.src = url; });
@@ -150,12 +150,15 @@ function groupLines(tokens){
 function matchLabel(line, alias){
   var re = new RegExp('^' + alias + '$', 'i');
   var loose = new RegExp(alias, 'i');
+  /* The readers sometimes lose the space between words ("TotalUnits Consumed"). Without this, a
+     several-word label is missed and a later, shorter alias ("units") takes another row's figure. */
+  var tight = / /.test(alias) ? new RegExp('^' + alias.replace(/ /g, '') + '$', 'i') : null;
   for (var i = 0; i < line.tokens.length; i++){
     var words = '';
     for (var j = i; j < Math.min(i + 7, line.tokens.length); j++){
       words += (j > i ? ' ' : '') + line.tokens[j].t;
       var clean = words.replace(/[:.–—-]+$/,'').trim();
-      if (re.test(clean) || (words.length > 5 && loose.test(clean) && re.test(clean.replace(/\s+/g,' '))))
+      if (re.test(clean) || (words.length > 5 && loose.test(clean) && re.test(clean.replace(/\s+/g,' '))) || (tight && tight.test(clean.replace(/\s+/g,''))))
         return { from:i, to:j, x1:line.tokens[j].x + line.tokens[j].w };
     }
   }
@@ -241,6 +244,12 @@ function extractFromTokens(tokens){
     hits.month = { value: nm + ' ' + (mm[2].length === 4 ? mm[2].slice(2) : mm[2]),
                    line: mm[0], via:'month name' };
   }
+  /* Some DISCOMs (JDVVNL and others outside Gujarat) print the month as a number: "Billing Month
+     202505". Only taken next to such a label, so a reading or an account number is never a month. */
+  if (!hits.month){
+    var ym = all.match(/\b(?:billing|bill)\s*month\b[^0-9]{0,40}(20\d{2})(0[1-9]|1[0-2])\b/i);
+    if (ym) hits.month = { value: MONTH_WORDS[+ym[2] - 1].replace(/^./, function(c){ return c.toUpperCase(); }) + ' ' + ym[1].slice(2), line: ym[0], via:'month number' };
+  }
   if (hits.pf && hits.pf.value > 1.2){
     hits.pf.value = hits.pf.value > 10 ? hits.pf.value / 1000 : hits.pf.value / 100;
     hits.pf.note = 'read as a percentage and converted';
@@ -288,17 +297,21 @@ function ingestBillPdf(file, onPage){
       (function(p){
         chain = chain.then(function(){
           return doc.getPage(p).then(function(page){
-            return page.getTextContent().then(function(tc){
+            return Promise.all([page.getTextContent(), pictureCover(page)]).then(function(got2){
+              var tc = got2[0], cover = got2[1];
               var vp = page.getViewport({ scale:1 });
               /* Keep every run's POSITION, not just its characters. pdf.js
                  hands back reading order with no line breaks; the extractor
                  needs x and y to tell which number belongs to which label on
                  a multi-column bill. PDF y grows upward, so it is flipped. */
-              var tokens = [];
+              var tokens = [], runs = [];
               tc.items.forEach(function(it){
                 if (!it.str || !it.str.trim()) return;
                 var x = it.transform[4], y = vp.height - it.transform[5];
                 var h = Math.abs(it.height || it.transform[3]) || 10;
+                /* The whole run as well: Torrent prints its headings letter-spaced
+                   ("C O N T R A C T  D E M A N D"), which word tokens break into letters. */
+                runs.push({ s:it.str.trim(), x:x, y:y, w:it.width || 0 });
                 var parts = it.str.trim().split(/\s+/);
                 parts.forEach(function(w, i){
                   var wd = (it.width || w.length * h * 0.5) / parts.length;
@@ -307,18 +320,23 @@ function ingestBillPdf(file, onPage){
               });
               var text = groupLines(tokens).map(function(l){
                 return l.tokens.map(function(t){ return t.t; }).join(' '); }).join('\n');
-              /* 150 dpi equivalent is enough to read a bill on screen and
-                 keeps a twelve-page set inside the storage quota. */
-              var scale = Math.min(2.1, 1400 / Math.max(vp.width, vp.height));
+              /* About 2,000 px down the page: small print stays readable when the
+                 figures are checked side by side with it, and a year of bills is
+                 still only a few megabytes. */
+              var scale = Math.min(3, 2000 / Math.max(vp.width, vp.height));
               var v2 = page.getViewport({ scale:scale });
               var cv = document.createElement('canvas');
               cv.width = Math.round(v2.width); cv.height = Math.round(v2.height);
-              var layer = text.replace(/\s/g,'').length > 60;
+              /* A page that is one picture covering it is a scan, whatever text sits on it: that text
+                 is the copier's own OCR (UGVCL bills scanned on a Canon read "Uttar Gujaral Vij
+                 Company l-td"), and trusting it gave wrong figures and kept the bill from the
+                 picture reader. Its picture is read like any other scan. */
+              var layer = text.replace(/\s/g,'').length > 60 && cover < 0.7;
               return page.render({ canvasContext:cv.getContext('2d'), viewport:v2, intent:'print' }).promise
                 .then(function(){
                   var item = { no:p, height:vp.height,
-                               img:{ dataUrl:cv.toDataURL('image/jpeg', 0.72), w:cv.width, h:cv.height },
-                               text:text, tokens:tokens, textLayer:layer };
+                               img:{ dataUrl:cv.toDataURL('image/jpeg', 0.78), w:cv.width, h:cv.height },
+                               text:text, tokens:tokens, runs:runs, textLayer:layer, scanned:cover >= 0.7 };
                   got.push(item);
                   if (layer) return;
                   /* A scan: small print needs about 3,400 px down the page to read. */
@@ -342,6 +360,29 @@ function ingestBillPdf(file, onPage){
       });
     });
   });
+}
+
+/* How much of a page its largest picture covers (0 to 1), from the page's drawing operations: the
+   current transform is followed through save / restore / transform to each image painted. */
+function pictureCover(page){
+  var O = window.pdfjsLib && window.pdfjsLib.OPS;
+  if (!O) return Promise.resolve(0);
+  var vp = page.getViewport({ scale:1 }), area = vp.width * vp.height;
+  var paints = [O.paintImageXObject, O.paintInlineImageXObject, O.paintImageXObjectRepeat, O.paintJpegXObject].filter(function(x){ return x !== undefined; });
+  return page.getOperatorList().then(function(ol){
+    var m = [1, 0, 0, 1, 0, 0], stack = [], best = 0;
+    for (var i = 0; i < ol.fnArray.length; i++){
+      var fn = ol.fnArray[i], a = ol.argsArray[i];
+      if (fn === O.save) stack.push(m.slice());
+      else if (fn === O.restore) m = stack.pop() || m;
+      else if (fn === O.transform) m = [a[0]*m[0] + a[1]*m[2], a[0]*m[1] + a[1]*m[3], a[2]*m[0] + a[3]*m[2], a[2]*m[1] + a[3]*m[3], a[4]*m[0] + a[5]*m[2] + m[4], a[4]*m[1] + a[5]*m[3] + m[5]];
+      else if (paints.indexOf(fn) >= 0){
+        var c = Math.abs(m[0]*m[3] - m[1]*m[2]) / area; // the unit square an image is drawn into, transformed
+        if (c > best) best = c;
+      }
+    }
+    return Math.min(1, best);
+  }).catch(function(){ return 0; });
 }
 
 /* Which pages belong to the same bill.
@@ -381,68 +422,25 @@ function groupBillPages(pages){
    never be read as the continuation of a line on page one, and the picture
    of whichever page carries most of the figures. */
 function mergeBillPages(bill){
-  var pages = bill.pages, tokens = [], offset = 0, best = pages[0];
+  var pages = bill.pages, tokens = [], runs = [], offset = 0, best = pages[0];
   pages.forEach(function(pg){
     (pg.tokens || []).forEach(function(t){
       tokens.push({ t:t.t, x:t.x, y:t.y + offset, w:t.w, h:t.h });
+    });
+    (pg.runs || []).forEach(function(r){
+      runs.push({ s:r.s, x:r.x, y:r.y + offset, w:r.w, page:pg.no });
     });
     offset += (pg.height || 1000) + 40;
     if (pg.score > best.score) best = pg;
   });
   return {
     img: best.img, text: pages.map(function(p){ return p.text; }).join('\n'),
-    tokens: tokens, textLayer: pages.some(function(p){ return p.textLayer; }),
+    tokens: tokens, runs: runs, textLayer: pages.some(function(p){ return p.textLayer; }),
     pages: pages.map(function(p){ return { no:p.no, img:p.img, sharp:p.sharp }; }),
     mainPage: best.no
   };
 }
 
-/* A photographed bill has a shadow across it, so one black-and-white cut for the whole page loses
-   half of it. Each pixel is compared with the average of its own neighbourhood instead (an integral
-   image keeps that quick). */
-function adaptiveThreshold(im){
-  var w = im.width, h = im.height, d = im.data, sum = new Float64Array((w + 1) * (h + 1));
-  var x, y, row, W = w + 1;
-  for (y = 0; y < h; y++){
-    row = 0;
-    for (x = 0; x < w; x++){
-      row += d[(y * w + x) * 4];
-      sum[(y + 1) * W + x + 1] = sum[y * W + x + 1] + row;
-    }
-  }
-  var r = Math.max(12, Math.round(Math.max(w, h) / 40));
-  for (y = 0; y < h; y++){
-    var y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
-    for (x = 0; x < w; x++){
-      var x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), i = (y * w + x) * 4;
-      var mean = (sum[y1 * W + x1] - sum[y0 * W + x1] - sum[y1 * W + x0] + sum[y0 * W + x0]) / ((x1 - x0) * (y1 - y0));
-      var v = d[i] < mean * 0.87 ? 0 : 255;
-      d[i] = d[i + 1] = d[i + 2] = v;
-    }
-  }
-}
-/* Printed grids defeat the reader: it takes a boxed figure for part of the box, so a table bill gives
-   its headings and none of its numbers. Long straight dark runs are the grid; they are painted out. */
-function removeLines(im){
-  var W = im.width, H = im.height, d = im.data, dark = new Uint8Array(W * H), kill = new Uint8Array(W * H), i, r, k, run;
-  for (i = 0; i < W * H; i++) dark[i] = d[i * 4] < 150 ? 1 : 0;
-  var minH = Math.round(W / 28), minV = Math.round(H / 40), c;
-  for (r = 0; r < H; r++){
-    run = 0;
-    for (c = 0; c <= W; c++){
-      if (c < W && dark[r * W + c]) run++;
-      else { if (run >= minH) for (k = c - run; k < c; k++) kill[r * W + k] = 1; run = 0; }
-    }
-  }
-  for (c = 0; c < W; c++){
-    run = 0;
-    for (r = 0; r <= H; r++){
-      if (r < H && dark[r * W + c]) run++;
-      else { if (run >= minV) for (k = r - run; k < r; k++) kill[k * W + c] = 1; run = 0; }
-    }
-  }
-  for (i = 0; i < W * H; i++) if (kill[i]) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
-}
 /* Turns the picture a quarter at a time; bills photographed sideways are common. */
 function turned(img, quarter){
   var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, swap = quarter % 2 === 1;
@@ -454,43 +452,6 @@ function turned(img, quarter){
   cx.drawImage(img, -w / 2, -h / 2);
   return cv;
 }
-function preprocess(dataUrl, minEdge, opts){
-  opts = opts || {};
-  return loadImg(dataUrl).then(function(img){
-    var src = opts.quarter ? turned(img, opts.quarter) : img;
-    var w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
-    var scale = Math.max(1, Math.min(3, (minEdge || 1800) / Math.max(w, h)));
-    var cv = document.createElement('canvas');
-    cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
-    var cx = cv.getContext('2d', { willReadFrequently:true });
-    cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
-    cx.drawImage(src, 0, 0, cv.width, cv.height);
-    var im = cx.getImageData(0, 0, cv.width, cv.height), d = im.data;
-    /* Grey, then stretch what is actually there onto the full range. A scan
-       that lives between 90 and 200 becomes one that lives between 0 and 255
-       - the difference between a readable 8 and a readable B. */
-    var lo = 255, hi = 0, g, i;
-    for (i = 0; i < d.length; i += 4){
-      g = (d[i]*0.299 + d[i+1]*0.587 + d[i+2]*0.114) | 0;
-      d[i] = d[i+1] = d[i+2] = g;
-      if (g < lo) lo = g;
-      if (g > hi) hi = g;
-    }
-    var span = Math.max(1, hi - lo);
-    for (i = 0; i < d.length; i += 4){
-      g = ((d[i] - lo) * 255 / span) | 0;
-      g = g < 0 ? 0 : g > 255 ? 255 : g;
-      /* gentle S-curve: darken ink, lift paper, leave midtones alone */
-      g = g < 110 ? Math.max(0, g - 28) : g > 165 ? Math.min(255, g + 28) : g;
-      d[i] = d[i+1] = d[i+2] = g;
-    }
-    if (opts.threshold) adaptiveThreshold(im);
-    if (opts.lines) removeLines(im);
-    cx.putImageData(im, 0, 0);
-    return { dataUrl: cv.toDataURL('image/png'), w:cv.width, h:cv.height, scale:scale };
-  });
-}
-
 // ---------- loading the readers, from the Console ----------
 const BASE = '/vendor/ocr/';
 const loaded = {};
@@ -507,28 +468,155 @@ async function ensurePdfJs() {
   return { getDocument: o => window.pdfjsLib.getDocument({ ...o, isEvalSupported: false, disableFontFace: true }) };
 }
 
-let worker = null;
-async function ocrWorker(status) {
-  if (worker) return worker;
-  await script('tesseract.min.js');
-  status('Starting the reader…');
-  // Not a blob worker: the Console's security policy allows workers only from its own address.
-  worker = await window.Tesseract.createWorker('eng', 1, {
-    workerPath: BASE + 'worker.min.js', corePath: BASE, langPath: BASE, gzip: true, workerBlobURL: false,
-    logger: m => { if (m.status === 'recognizing text') status(`Reading… ${Math.round(m.progress * 100)} %`); },
-  });
-  return worker;
+// ---------- PaddleOCR (PP-OCRv6 small, tools/paddle-worker.js), the only reader for photos and scans ----------
+// It finds and reads text lines well on photographed, shadowed or dense table bills. It runs in workers
+// from /vendor/paddle/ (models and runtime are on the Console, about 55 MB, downloaded once and then
+// cached). If it cannot start in a browser, photos and scans are not read there: the bill is typed in.
+//
+// One reader works on one processor core and takes about forty seconds for a dense HT bill page, almost
+// all of it reading the page's two to three hundred lines one by one. So several readers run side by
+// side (one per spare core, see readerLanes), and each page is cut into horizontal bands that are read
+// at the same time and put back together: one bill comes back in a fraction of the time, and a dozen
+// bills keep every reader busy.
+const PADDLE_MODEL = 'v6';
+let paddleBroken = false, paddleSeq = 0;
+/** How many readers run side by side: one per core, one core left for the page, at most six. */
+export function readerLanes() {
+  const cores = navigator.hardwareConcurrency || 4;
+  const mem = navigator.deviceMemory || 8; // GB, rounded down by the browser and never above 8
+  return Math.max(1, Math.min(6, cores - 1, Math.floor(mem * 0.75)));
 }
-async function ocrOnce(dataUrl, status, opts) {
-  const p = await preprocess(dataUrl, opts.edge || 2000, opts);
-  const w = await ocrWorker(status);
-  status(opts.say || 'Reading…');
-  await w.setParameters({ tessedit_pageseg_mode: opts.psm || '3', preserve_interword_spaces: '1' });
-  const { data } = await w.recognize(p.dataUrl);
-  const k = 1 / (p.scale || 1);
-  const tokens = (data.words || []).filter(t => t.text && t.text.trim()).map(t => ({
-    t: t.text.trim(), x: t.bbox.x0 * k, y: t.bbox.y0 * k, w: (t.bbox.x1 - t.bbox.x0) * k, h: (t.bbox.y1 - t.bbox.y0) * k, conf: t.confidence }));
-  return { text: data.text || '', tokens, width: p.w * k };
+const pool = { workers: [], queue: [], size: 1 };
+function spawnPaddle() {
+  const me = { w: new Worker('/vendor/paddle/paddle-worker.js', { type: 'module' }), job: null, warm: false };
+  const settle = (ok, v) => {
+    const j = me.job;
+    if (!j) return;
+    me.job = null; clearTimeout(j.timer);
+    if (ok) j.res(v); else j.rej(v);
+    pump();
+  };
+  me.w.onmessage = ({ data }) => {
+    if (!me.job || data.id !== me.job.id) return;
+    if (data.progress) { me.job.onProgress?.(data.progress); return; }
+    if (data.ok) { me.warm = true; settle(true, data); } else settle(false, new Error(data.error || 'PaddleOCR could not read this page.'));
+  };
+  me.w.onerror = e => {
+    e.preventDefault?.();
+    paddleBroken = true; // the worker itself would not start: this browser cannot run it
+    settle(false, new Error('PaddleOCR could not start in this browser.'));
+    dropPaddle(me); failPaddleQueue('PaddleOCR could not start in this browser.');
+  };
+  pool.workers.push(me);
+  return me;
+}
+function dropPaddle(me) { me.w.terminate(); pool.workers = pool.workers.filter(x => x !== me); }
+function failPaddleQueue(msg) { for (const j of pool.queue.splice(0)) { j.image.close?.(); j.rej(new Error(msg)); } }
+function pump() {
+  while (pool.queue.length) {
+    let me = pool.workers.find(x => !x.job);
+    if (!me && pool.workers.length < pool.size && !paddleBroken) me = spawnPaddle();
+    if (!me) return;
+    const j = pool.queue.shift();
+    me.job = j;
+    // A reader's first band also loads the models: give it time. A band takes seconds after that, so a
+    // reader that goes quiet is stopped and its band handed back as failed rather than waited on.
+    j.timer = setTimeout(() => {
+      if (me.job !== j) return;
+      me.job = null; dropPaddle(me);
+      j.rej(new Error('PaddleOCR took too long.'));
+      pump();
+    }, me.warm ? 150_000 : 300_000);
+    me.w.postMessage({ id: j.id, image: j.image, model: j.model }, [j.image]);
+  }
+}
+const paddleRun = (image, model, onProgress) => new Promise((res, rej) => {
+  if (paddleBroken) { image.close?.(); rej(new Error('PaddleOCR is not available.')); return; }
+  pool.queue.push({ id: ++paddleSeq, image, model, onProgress, res, rej });
+  pump();
+});
+function stopPaddle() {
+  failPaddleQueue('stopped');
+  for (const me of [...pool.workers]) {
+    if (me.job) { clearTimeout(me.job.timer); me.job.rej(new Error('stopped')); me.job = null; }
+    dropPaddle(me);
+  }
+}
+const paddleWarm = () => pool.workers.some(x => x.warm);
+/* PaddleOCR often reads the small commas of Indian digit grouping as points: "Rs.2.072.657.60",
+   "405.069kVAh". A figure with two or more points keeps only its last one as the decimal point, and an
+   energy figure (kWh, kVAh, kVARh: never printed to three decimals on a bill) with three digits after
+   its only point has its grouping comma back. Power factor (0.984) and kVA (666.7) are left alone. */
+function fixGroupingPoints(text) {
+  return text
+    // "2.072.657 60": the paise read as a separate word after a grouped figure
+    .replace(/(?<!\d)(\d{1,3}(?:[.,]\d{2,3})*[.,]\d{3}) (\d{2})(?![\d.,])/g, '$1.$2')
+    .replace(/\d{1,3}(?:\.\d{2,3})+\.\d{1,2}(?!\d)/g, m => { const i = m.lastIndexOf('.'); return m.slice(0, i).replace(/\./g, '') + m.slice(i); })
+    .replace(/\d{1,3}(?:\.\d{3}){2,}(?![\d.])/g, m => m.replace(/\./g, ''))
+    .replace(/(?<![\d.])(\d{1,3})\.(\d{3})(?=\s*(?:kwh|kvah|kvarh|units?)\b)/gi, '$1$2');
+}
+/* PaddleOCR reads whole lines; the label rules work on words with positions. Each line is cut into its
+   words, each placed along the line in proportion to where its characters sit. */
+function linesToTokens(lines) {
+  const out = [];
+  for (const l of lines) {
+    const text = fixGroupingPoints(String(l.text)).replace(/\s+/g, ' ').trim();
+    if (!text) continue;
+    const [x0, y0, x1, y1] = l.box, per = (x1 - x0) / text.length;
+    let at = 0;
+    for (const word of text.split(' ')) {
+      const i = text.indexOf(word, at); at = i + word.length;
+      out.push({ t: word, x: x0 + i * per, y: y0, w: Math.max(1, word.length * per), h: y1 - y0, conf: Math.round((l.score || 0) * 100) });
+    }
+  }
+  return out;
+}
+/* The bands a page is cut into: no more than there are readers, each at least about 1,100 px tall, each
+   overlapping the next by more than a line's height. A line belongs to the band its middle falls in, so
+   a line on a cut is read whole by one band and never twice. */
+function paddleBands(W, H) {
+  const n = Math.max(1, Math.min(pool.size, 4, Math.round(H / Math.max(W * 0.45, 1100))));
+  const ov = Math.max(90, Math.round(H * 0.03)), step = H / n, out = [];
+  for (let i = 0; i < n; i++) {
+    const own0 = Math.round(i * step), own1 = i === n - 1 ? H + 1 : Math.round((i + 1) * step);
+    out.push({ own0, own1, y0: Math.max(0, own0 - ov), y1: Math.min(H, own1 + ov) });
+  }
+  return out;
+}
+async function paddleOnce(dataUrl, status, opts = {}) {
+  const img = await loadImg(dataUrl);
+  const src = opts.quarter ? turned(img, opts.quarter) : img;
+  const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height;
+  status(paddleWarm() ? (opts.say || 'Reading with PaddleOCR…') : 'Starting PaddleOCR (the first time it downloads about 55 MB)…');
+  const t0 = performance.now();
+  const bands = paddleBands(W, H);
+  const reads = await Promise.all(bands.map(async b => {
+    const bitmap = await createImageBitmap(src, 0, b.y0, W, b.y1 - b.y0);
+    return paddleRun(bitmap, opts.model || PADDLE_MODEL, stage => { if (stage === 'reading') status(opts.say || 'Reading with PaddleOCR…'); });
+  }));
+  // The worker levels a tilted photo by turning each box about the middle of the band it was given, by
+  // the tilt it found in that band. Bands of one page can find different tilts (one a little turned,
+  // the next level), and then a table's rows no longer meet at the cut. So each box's middle is turned
+  // back to where it was printed, and the whole page is levelled by one tilt: the one most lines agree on.
+  const tilts = reads.map((r, i) => ({ t: r.tilt || 0, n: r.lines.length })).sort((a, b) => a.t - b.t);
+  let half = tilts.reduce((s, x) => s + x.n, 0) / 2, common = 0;
+  for (const x of tilts) { half -= x.n; if (half <= 0) { common = x.t; break; } }
+  const turn = (x, y, cx, cy, deg) => { const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]; };
+  const parts = bands.map((b, i) => {
+    const out = reads[i], bh = b.y1 - b.y0;
+    return out.lines.map(l => {
+      const w = l.box[2] - l.box[0], h = l.box[3] - l.box[1];
+      // the middle as printed (page coordinates), then levelled about the page's middle by the common tilt
+      let [mx, my] = turn((l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2, W / 2, bh / 2, out.tilt || 0);
+      my += b.y0;
+      const own = my >= b.own0 && my < b.own1;
+      [mx, my] = turn(mx, my, W / 2, H / 2, -common);
+      return { ...l, own, box: [mx - w / 2, my - h / 2, mx + w / 2, my + h / 2] };
+    }).filter(l => l.own);
+  });
+  const lines = parts.flat().sort((a, b) => (a.box[1] - b.box[1]) || (a.box[0] - b.box[0]));
+  const conf = lines.length ? lines.reduce((s, l) => s + (l.score || 0), 0) / lines.length : 0;
+  return { text: lines.map(l => fixGroupingPoints(l.text)).join('\n'), tokens: linesToTokens(lines), width: W, engine: 'paddle', ms: Math.round(performance.now() - t0), lineCount: lines.length, conf };
 }
 /* How much of a bill was found. Figures count double: words alone can be a tariff notice or an advert. */
 const FIGURES = ['kwh', 'net', 'pf', 'actualMD', 'energyCharge', 'demandCharge', 'contract', 'billingDemand', 'todPeak', 'fuelSurcharge', 'duty'];
@@ -555,15 +643,62 @@ function rowsOf(tokens) {
   }
   return rows;
 }
+/*
+ * Where the form's columns sit on this page. The shares below were measured on PGVCL scans; a DGVCL
+ * photo, or a scan with a wide margin, has the same form narrower or shifted. The left-hand labels
+ * (Supp Voltage, Meter No, Current R, Electricity Duty) and the last column's headings (Bank Guarantee,
+ * Outstanding Arrears) are found on the page, and every share is moved and stretched to fit them.
+ */
+/* The Summary of Charges heading, or, when a pen has struck it through, the "Tot Consumption Charge"
+   label at the foot of Calculation of Charges just above it (its own place on the form). */
+const TOT_CONS_SHARE = 0.7521;
+function summaryMark(tokens, width) {
+  const s = tokens.find(q => /^summary/i.test(q.t));
+  if (s) return { y: s.y, share: null, token: s };
+  const t = tokens.find(q => /^consumption$/i.test(q.t) && q.x / width < 0.25 && tokens.some(o => /^tot$/i.test(o.t) && Math.abs(o.y - q.y) < 25 && o.x < q.x));
+  return t ? { y: t.y, share: TOT_CONS_SHARE, token: t } : null;
+}
+const FORM_LEFT = 0.102, FORM_RIGHT = 0.745;
+const LEFT_LABEL = /^(supp|meter|current|previous|difference|diff|electricity|consumer|energy|fuel|night|tou|gt|ehv|pf|1st|2nd|next|excess|tot|delayed|old|enhanced)/i;
+/* A photo taken at an angle makes the form a trapezoid, so each edge is a straight line down the page:
+   the left from the labels of the first column, the right from the last column's headings. */
+function formFit(tokens, width) {
+  const same = share => share;
+  const line = pts => {
+    if (!pts.length) return null;
+    const med = pts.map(p => p[1]).sort((a, b) => a - b)[pts.length >> 1];
+    const ok = pts.filter(p => Math.abs(p[1] - med) < 0.03);
+    if (ok.length < 3) return () => med;
+    const my = ok.reduce((t, p) => t + p[0], 0) / ok.length, mx = ok.reduce((t, p) => t + p[1], 0) / ok.length;
+    const vy = ok.reduce((t, p) => t + (p[0] - my) ** 2, 0);
+    const b = vy ? ok.reduce((t, p) => t + (p[0] - my) * (p[1] - mx), 0) / vy : 0;
+    return y => mx + b * (y - my);
+  };
+  // the leftmost label of each printed row
+  const left = rowsOf(tokens).map(r => r.items.filter(q => q.x / width < 0.25).sort((a, b) => a.x - b.x)[0])
+    .filter(q => q && LEFT_LABEL.test(q.t)).map(q => [q.y, q.x / width]);
+  const right = tokens.filter(q => /^(bank|outstanding)/i.test(q.t) && q.x / width > 0.5).map(q => [q.y, q.x / width]);
+  const L = line(left), R = line(right);
+  if (!L || !R) return same;
+  const ym = left.concat(right).reduce((t, p) => t + p[0], 0) / (left.length + right.length);
+  const k = (R(ym) - L(ym)) / (FORM_RIGHT - FORM_LEFT);
+  if (k < 0.7 || k > 1.3 || Math.abs(L(ym) - FORM_LEFT) > 0.12) return same;
+  // A form where it was measured is left alone: the cells are cut close to their borders, and a shift
+  // of two pixels from a fitted line can put a border inside the cut.
+  const ys = left.concat(right).map(p => p[0]), top = Math.min(...ys), bottom = Math.max(...ys);
+  if ([top, ym, bottom].every(y => Math.abs(L(y) - FORM_LEFT) < 0.006 && Math.abs(R(y) - FORM_RIGHT) < 0.006)) return same;
+  return (share, y = ym) => { const l = L(y), r = R(y); return l + (share - FORM_LEFT) * (r - l) / (FORM_RIGHT - FORM_LEFT); };
+}
 function formHits(tokens, width) {
   if (!tokens || tokens.length < 60 || !width) return {};
   const text = tokens.map(q => q.t).join(' ').toLowerCase();
-  if (!/summary/.test(text) || !/(vij company|ht bill|calculation)/.test(text)) return {};
-  const rows = rowsOf(tokens);
+  const mark = summaryMark(tokens, width);
+  if (!mark || !/(vij company|ht bill|calculation)/.test(text)) return {};
+  const rows = rowsOf(tokens), fit = formFit(tokens, width);
   const at = (row, share, tol = 0.04) => {
     let best = null;
     for (const q of row.items) {
-      const n = asNumber(q.t), d = Math.abs(q.x / width - share);
+      const n = asNumber(q.t), d = Math.abs(q.x / width - fit(share, row.y));
       if (n !== null && n.replace(/\D/g, '').length >= 1 && d < tol && (!best || d < best.d)) best = { n, d };
     }
     return best ? best.n : null;
@@ -576,7 +711,7 @@ function formHits(tokens, width) {
   const put = (k, value, via = 'grid') => { if (value !== null && Number.isFinite(value)) out[k] = { value, line: k, via }; };
 
   // Summary of charges: the charges row, then the duty and bill row.
-  const money = after(find(/summary/i), r => numbersIn(r) >= 3, 9);
+  const money = after(rows.findIndex(r => r.items.includes(mark.token)), r => numbersIn(r) >= 3, mark.share ? 11 : 9);
   let totCons = null, duty = null;
   if (money[0]) {
     put('demandCharge', amount(at(money[0], COL.a)));
@@ -609,6 +744,15 @@ function formHits(tokens, width) {
     if (raw) pf = parseFloat(`0.${raw.replace(/\D/g, '')}`);
   }
   for (const r of rows) for (const q of r.items) { const n = asNumber(q.t); if (n && /^\d{6,8}$/.test(n)) count(n); }
+  // The rows that print the month's units beside their label: Energy Charges, Fuel charge and GT Charges
+  // (units, rate, amount) and Diff*MF (units to half a unit). A plant of a few hundred kVA uses five-digit
+  // units, which the six-to-eight-digit count above never sees, so these are counted from four digits.
+  for (const r of rows) {
+    const lab = r.items.filter(q => q.x / width < 0.25 && /^(energy|fuel|gt|diff)/i.test(q.t)).sort((a, b) => a.x - b.x)[0];
+    if (!lab) continue;
+    const first = r.items.filter(q => q.x > lab.x + 4).sort((a, b) => a.x - b.x).map(q => asNumber(q.t)).find(n => n && /^\d{4,8}(\.\d)?$/.test(n));
+    if (first) { const v = String(Math.round(parseFloat(first))); seen.set(v, (seen.get(v) || 0) + 1); }
+  }
   const units = [...seen].sort((a, b) => b[1] - a[1])[0];
   if (units && units[1] >= 2) put('kwh', parseFloat(units[0]));
   if (Number.isFinite(kvah) && kvah > 0) put('kvah', kvah);
@@ -640,42 +784,6 @@ const CELLS = {
   ])),
 };
 const ANCHOR = { consumption: 0.3537, summary: 0.7862 };
-async function readCells(dataUrl, page, status) {
-  const heading = re => page.tokens.find(q => re.test(q.t));
-  const c = heading(/^consumption$/i), s = heading(/^summary$/i);
-  if (!c || !s) return {};
-  const raw = await loadImg(dataUrl), lined = await loadImg((await preprocess(dataUrl, 3400, { lines: true })).dataUrl);
-  const W = lined.naturalWidth, H = lined.naturalHeight, k = W / raw.naturalWidth;
-  // straight-line fit: expected share of the page -> pixels on this scan
-  const y1 = c.y * k, y2 = s.y * k, slope = (y2 - y1) / (ANCHOR.summary - ANCHOR.consumption);
-  const rowAt = share => y1 + (share - ANCHOR.consumption) * slope;
-  const w = await ocrWorker(status);
-  await w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789.' });
-  const ways = [[raw, 1, 0.0075], [lined, 2, 0], [lined, 1, 0], [raw, 2, 0.0075]]; // picture, enlargement, inset
-  const out = {};
-  try {
-    for (const [key, [x0, x1, row]] of Object.entries(CELLS)) {
-      const seen = [];
-      for (const [img, up, inset] of ways) {
-        const f = img === raw ? 1 / k : 1, sw = (x1 - x0 - inset) * W, sh = 0.021 * H;
-        const cv = document.createElement('canvas');
-        cv.width = Math.round(sw * up); cv.height = Math.round(sh * up) + 40;
-        const g = cv.getContext('2d');
-        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-        g.imageSmoothingQuality = 'high';
-        g.drawImage(img, (x0 + inset) * W * f, (rowAt(row) - sh / 2) * f, sw * f, sh * f, 0, 20, sw * up, sh * up);
-        const { data } = await w.recognize(cv.toDataURL('image/png'));
-        const v = (data.text || '').replace(/\s/g, '');
-        if (/\d/.test(v)) seen.push(v);
-      }
-      out[key] = seen;
-    }
-  } finally {
-    await w.setParameters({ tessedit_char_whitelist: '' });
-  }
-  return out;
-}
-/** An ED rate as printed: ".15" or ".1". The reader may lose the point. */
 const rateOf = list => {
   const v = commonest((list || []).map(s => s.replace(/^0?\./, '')).filter(s => /^\d{1,2}$/.test(s)));
   return v ? parseFloat(`0.${v}`) : null;
@@ -689,30 +797,49 @@ const pickMoney = list => {
   return commonest((list || []).filter(v => /^\d{5,}$/.test(v)));
 };
 /** What the cells say, as hits. Money has two decimals even if the point was missed. */
+/** What the cells say, as hits. Money has two decimals even if the point was missed. */
 function cellHits(cells, base, tokens = [], width = 0) {
   const out = { ...base };
   // A crop can lose a figure's first digit. If the page holds the same figure with one more digit in
   // front, that is the figure.
   const pageNumbers = tokens.map(q => asNumber(q.t)).filter(Boolean).map(v => v.replace(/\.$/, ''));
+  // A crop can also pick up a stray first digit from the cell's border, or misread the first digit
+  // (1468676 for 2468676). A long figure the page holds that differs from the crop's only there is the
+  // figure: the page reads whole lines, and two such near-twins on one bill do not happen.
   const whole = v => {
     if (!v) return v;
     const bare = v.replace(/\./g, '');
-    const full = pageNumbers.find(p => { const d = p.replace(/\./g, ''); return d.length === bare.length + 1 && d.endsWith(bare); });
+    if (pageNumbers.some(p => p.replace(/\./g, '') === bare)) return v;
+    const digits = p => p.replace(/\./g, '');
+    const full = pageNumbers.find(p => { const d = digits(p); return d.length === bare.length + 1 && d.endsWith(bare); })
+      ?? pageNumbers.find(p => { const d = digits(p); return d.length >= 6 && d.length === bare.length - 1 && bare.endsWith(d); })
+      ?? pageNumbers.find(p => { const d = digits(p); return d.length >= 7 && d.length === bare.length && d[0] !== bare[0] && d.slice(1) === bare.slice(1); });
     return full ?? v;
   };
   const put = (k, value, via = 'grid') => { if (value !== null && value !== undefined && Number.isFinite(value) && value > 0) out[k] = { value, line: k, via }; };
   const number = v => (v && /\d/.test(v) ? parseFloat(whole(v)) : null);
   const money = v => { if (!v) return null; const w = whole(v), n = parseFloat(w); return Number.isFinite(n) ? (w.includes('.') ? n : n / 100) : null; };
-  const contract = number(pickWhole(cells.contract, v => v >= 50)), bd = number(pickWhole(cells.billingDemand, v => v >= 50));
+  // The contract is never far from the demand billed: 85 % of it is the least billed, and a demand far
+  // above it is rare. A reading out of that range lost a digit ("500" for 1500).
+  const bd = number(pickWhole(cells.billingDemand, v => v >= 50));
+  const ref = bd || number(pickWhole(cells.actualMD, v => v >= 50)) || base.billingDemand?.value || base.actualMD?.value;
+  const contract = number(pickWhole(cells.contract, v => v >= 50 && (!ref || (v >= ref * 0.6 && v <= ref * 3))));
   put('contract', contract); put('billingDemand', bd);
   put('actualMD', number(pickWhole(cells.actualMD, v => v >= 50 && (!contract || v < contract * 2))));
   // kWh is printed in several places: a cell far from the page's figure lost a digit.
   const pageKwh = base.kwh?.value, near = v => !pageKwh || (v > pageKwh * 0.98 && v < pageKwh * 1.02);
   put('kwh', number(pickWhole(cells.kwh, near)) ?? pageKwh ?? null);
   // Energy charge over units is always a tariff rate: a wrong kWh shows at once, and a lost first digit can be put back.
-  const energyNow = money(pickMoney(cells.energyCharge)) ?? base.energyCharge?.value;
   const clean = (a, b) => { const q = a / b; return Math.abs(q - Math.round(q * 100) / 100) < 2e-4; }; // a rate in whole paise
-  const fits = v => !energyNow || (energyNow / v >= 2.5 && energyNow / v <= 7 && clean(energyNow, v));
+  const tariff = (charge, units) => charge / units >= 2.5 && charge / units <= 7 && clean(charge, units);
+  let energyNow = money(pickMoney(cells.energyCharge)) ?? base.energyCharge?.value;
+  // A crop that lost digits ("15776" for 2785776) is no tariff on the units; the page's own reading of
+  // the Energy Charges line is, and only one figure on a bill is units times a whole-paise rate.
+  if (pageKwh && energyNow && !tariff(energyNow, pageKwh)) {
+    const onPage = pageNumbers.map(Number).filter(v => v >= 1000 && tariff(v, pageKwh));
+    if (onPage.length && onPage.every(v => v === onPage[0])) { energyNow = onPage[0]; cells.energyCharge = [onPage[0].toFixed(2)]; }
+  }
+  const fits = v => !energyNow || tariff(energyNow, v);
   if (energyNow && !(out.kwh && fits(out.kwh.value))) {
     // Tariff rates run in steps of 5 paise and metered units are whole, so the charge names the units.
     // Only a figure that agrees with what was read: several rates can divide a charge cleanly, and a
@@ -816,6 +943,39 @@ function cellHits(cells, base, tokens = [], width = 0) {
     const first = number(pickWhole(cells.edCharge1, v => v > tot * 0.02 && v < tot * 0.98)) ?? pair;
     if (first) { out.edTypes = { value: 2, line: 'duty lines', via: 'grid' }; put('edCharge1', first); put('edRate1', rateOf(cells.edRate1)); put('edRate2', rateOf(cells.edRate2)); }
   }
+  // ---- The bill's own arithmetic, last: a cell border read as a leading 1, or a 3 read as a 1, makes a
+  // figure that cannot be. Each rule below only corrects towards what the bill itself adds up to.
+  const r2 = v => Math.round(v * 100) / 100;
+  // Duty is the sum of its lines; the month's bill is the consumption charge plus the duty.
+  const lineCount = out.edTypes?.value || 0;
+  if (lineCount && Array.from({ length: lineCount }, (_, i) => out[`edAmt${i + 1}`]).every(Boolean)) {
+    const sum = r2(Array.from({ length: lineCount }, (_, i) => out[`edAmt${i + 1}`].value).reduce((a4, b4) => a4 + b4, 0));
+    if (!out.duty || Math.abs(out.duty.value - sum) > 2) put('duty', sum, 'derived');
+    if (out.totConsBilled && (!out.net || Math.abs(out.net.value - (out.totConsBilled.value + out.duty.value)) > 2)) put('net', r2(out.totConsBilled.value + out.duty.value), 'derived');
+  }
+  // The same figure elsewhere on the page with only its first digit different is the figure.
+  const twin = (v, ok) => { const t = String(Math.round(v)); return pageNumbers.map(q => q.replace(/\.\d*$/, '')).find(q => q.length === t.length && q !== t && q.slice(1) === t.slice(1) && ok(+q)); };
+  // Billing demand is the higher of the actual demand and the floor (85 % of contract on GVCL forms):
+  // above the floor, the actual demand is the billing demand.
+  const cdv = out.contract?.value, bdv = out.billingDemand?.value;
+  if (cdv && bdv) {
+    const floor = cdv * 0.85;
+    if (bdv > floor + 1 && (!out.actualMD || out.actualMD.value !== bdv)) put('actualMD', bdv, 'derived');
+    else if (out.actualMD && out.actualMD.value > bdv + 1) delete out.actualMD;
+  }
+  // A month's units cannot be drawn at less than their average rate: an actual demand below that is a misread.
+  if (out.actualMD && kwh && out.actualMD.value * 744 < kwh) {
+    const fix = twin(out.actualMD.value, v => v * 744 >= kwh && (!bdv || v <= bdv + 1));
+    if (fix) put('actualMD', +fix); else delete out.actualMD;
+  }
+  // Demand charge: about what is left of the consumption charge after energy and fuel.
+  if (tot && out.demandCharge && out.energyCharge && out.fuelSurcharge) {
+    const room = tot - out.energyCharge.value - out.fuelSurcharge.value, d = out.demandCharge.value;
+    if (d < room * 0.6) {
+      const fix = twin(d, v => v >= room * 0.6 && v <= room * 1.3);
+      if (fix) put('demandCharge', +fix); else delete out.demandCharge;
+    }
+  }
   const consumer = pickWhole(cells.consumerNo, v => v >= 100);
   if (consumer && !out.consumerNo) out.consumerNo = { value: consumer, line: 'consumer no', via: 'grid' };
   return out;
@@ -895,6 +1055,160 @@ function textForm(tokens) {
   return out;
 }
 
+/*
+ * A text PDF of a Torrent Power HT bill (Ahmedabad, Surat, Dahej, Dholera: one layout), read by position
+ * from its text runs. Page one: letter-spaced headings with the figure under each (contract and billing
+ * demand in kW, power factor in %, billing month, customer ID) and the meter table, whose "Units consumed"
+ * row gives KW (the recorded demand), KWH, TOU KWH, KVAH and NTCT (night units). Page two, Bill Details:
+ * each charge as a label with its amount on the same line. Nothing is guessed; the word-by-word matcher
+ * read these bills wrongly (the headings fall apart into letters), so for a Torrent bill only this counts.
+ *
+ * The bill is this month's charges: Total energy charges + Total government duty. Previous dues and
+ * delay payment charges in "Amount due" belong to other months, as Current Month's Bill on GVCL bills.
+ * The TOU charge, PF adjustment and night (NTC) rebate are left to the Ledger, which works them out from
+ * the units and the tariff order, and checks them against the printed Total energy charges.
+ */
+function torrentForm(runs) {
+  if (!runs || runs.length < 40) return null;
+  const sq = s => String(s).replace(/\s+/g, '').toUpperCase();
+  const all = runs.map(r => ({ ...r, q: sq(r.s) }));
+  const has = q => all.some(r => r.q === q);
+  if (!has('CONTRACTDEMAND') || !has('BILLINGDEMAND') || !(has('MAJORBILLCOMPONENTS') || all.some(r => /TORRENTPOWER/.test(r.q)))) return null;
+  const amount = s => { const m = /-?[\d,]*\d(?:\.\d+)?/.exec(String(s).replace(/\s+/g, '')); if (!m) return null; const v = parseFloat(m[0].replace(/,/g, '')); return Number.isFinite(v) ? (/-\s*$/.test(s) ? -v : v) : null; };
+  const head = q => all.find(r => r.q === q);
+  const under = (h, reach = 30) => h && all.filter(r => r !== h && r.y > h.y + 3 && r.y < h.y + reach && Math.abs(r.x - h.x) < 15).sort((a, b) => a.y - b.y)[0];
+  const out = {};
+  const put = (k, v, line, via = 'pdf') => { if (v !== null && v !== undefined && v !== '' && (typeof v !== 'number' || Number.isFinite(v))) out[k] = { value: v, line, via }; };
+
+  // Page one: the headed boxes.
+  put('contract', amount(under(head('CONTRACTDEMAND'))?.s), 'Contract demand (kW)');
+  put('billingDemand', amount(under(head('BILLINGDEMAND'))?.s), 'Billing demand (kW)');
+  const pf = amount(under(head('AVG.POWERFACTOR%'))?.s);
+  if (pf !== null) put('pf', pf > 1.2 ? +(pf / 100).toFixed(3) : pf, 'Avg. power factor %');
+  const month = /^([A-Za-z]{3})[a-z]*\s+(\d{4})$/.exec(under(head('BILLINGMONTH'))?.s || '');
+  if (month) put('month', `${month[1][0].toUpperCase()}${month[1].slice(1, 3).toLowerCase()} ${month[2].slice(2)}`, 'Billing month');
+  const id = under(head('CUSTOMERID'));
+  if (id && /^\d{4,}$/.test(id.s)) put('consumerNo', id.s, 'Customer ID');
+
+  // The meter table: the header row holds KWH and NTCT; "Units" (consumed) is the row below it. Older
+  // bills (2022) print RKVAH, the reactive kVAh, where newer ones print KVAH.
+  const kvahHead = all.find(r => r.q === 'KWH' && all.some(o => o.q === 'NTCT' && Math.abs(o.y - r.y) < 3));
+  const unitsRow = kvahHead && all.find(r => r.q === 'UNITS' && r.y > kvahHead.y && r.y < kvahHead.y + 80);
+  if (kvahHead && unitsRow) {
+    const centre = r => r.x + (r.w || 0) / 2;
+    const heads = all.filter(r => Math.abs(r.y - kvahHead.y) < 3 && r.x < kvahHead.x + 220 && /^(KW|KWH|TOUKWH|KVAH|NTCT|KVARH|RKVAH)$/.test(r.q));
+    const values = all.filter(r => Math.abs(r.y - unitsRow.y) < 4 && r !== unitsRow && amount(r.s) !== null);
+    const at = q => {
+      const h = heads.find(r => r.q === q);
+      if (!h) return null;
+      const v = values.slice().sort((a, b) => Math.abs(centre(a) - centre(h)) - Math.abs(centre(b) - centre(h)))[0];
+      return v && Math.abs(centre(v) - centre(h)) < 30 ? amount(v.s) : null;
+    };
+    put('actualMD', at('KW'), 'Units consumed, KW (recorded demand)');
+    put('kwh', at('KWH'), 'Units consumed, KWH');
+    put('todPeak', at('TOUKWH'), 'Units consumed, TOU KWH');
+    put('kvah', at('KVAH'), 'Units consumed, KVAH');
+    put('kvarh', at('KVARH') ?? at('RKVAH'), 'Units consumed, KVARH');
+    put('todNight', at('NTCT'), 'Units consumed, NTCT (night)');
+  }
+
+  // Bill Details (page two): a label, its amount further right on the same line.
+  // The same words also head page one's Major Bill Components, so the label taken is the one with a figure.
+  const detail = re => {
+    for (const label of all.filter(r => re.test(r.s))) {
+      // The nearest figure to its right within Bill Details: the tariff box beside it can have a figure
+      // at the same height ("b. 1000 kW and above ... 335.00").
+      const v = all.filter(r => r !== label && Math.abs(r.y - label.y) < 3 && r.x > label.x + 120 && r.x < label.x + 280 && amount(r.s) !== null).sort((a, b) => a.x - b.x)[0];
+      if (v) return { label, value: amount(v.s) };
+    }
+    return null;
+  };
+  const energy = detail(/^Energy charges\s*(\(A\))?$/i), fixed = detail(/^Fixed demand charges/i), base = detail(/^Base FPPAS/i) || detail(/^FPPP?A charges$/i);
+  const fppas = detail(/^FPPAS charges\s*@/i), totEnergy = detail(/^Total energy charges/i), duty = detail(/^Total government duty/i);
+  if (energy) put('energyCharge', energy.value, energy.label.s);
+  if (fixed) put('demandCharge', fixed.value, fixed.label.s);
+  if (base) {
+    put('fuelSurcharge', base.value, base.label.s);
+    // Older bills print the fuel rate beside its label: "FPPPA charges @ 231 (paise/unit)".
+    const paise = all.find(r => Math.abs(r.y - base.label.y) < 3 && /^@\s*([\d.]+)\s*\(paise/i.test(r.s));
+    if (paise) put('fppaRate', parseFloat(/[\d.]+/.exec(paise.s)[0]) / 100, paise.s);
+  }
+  if (fppas) {
+    put('fppasVar', fppas.value, fppas.label.s);
+    const pct = /@\s*([\d.]+)\s*%/.exec(fppas.label.s);
+    if (pct) put('fppasPct', parseFloat(pct[1]), fppas.label.s);
+  }
+  if (totEnergy) put('totConsBilled', totEnergy.value, totEnergy.label.s);
+  if (duty) put('duty', duty.value, duty.label.s);
+  if (totEnergy && duty) put('net', Math.round((totEnergy.value + duty.value) * 100) / 100, 'Total energy charges + Total government duty (this month)', 'derived');
+  return out;
+}
+
+/*
+ * A text PDF of a Rajasthan HT bill (Jodhpur, Jaipur and Ajmer discoms share one form): each figure sits
+ * under its column heading. The month is the one the meter was read for: "Billing Month 202505" with
+ * the reading on 01-05-2025 is April's consumption. The bill is "Total Current": the Nigam's charges
+ * (ND) plus electricity duty (ED), water cess and urban cess. Net Payable carries old credits and
+ * arrears, so it is not this month's bill.
+ */
+function rajForm(runs) {
+  if (!runs || runs.length < 80) return null;
+  // Top to bottom, then left to right: a label printed twice ("Energy Charges") is taken where it heads its box.
+  const all = runs.map(r => ({ ...r, q: String(r.s).replace(/\s+/g, ' ').trim().toUpperCase() })).sort((a, b) => a.y - b.y || a.x - b.x);
+  if (!all.some(r => /^(JODHPUR|JAIPUR|AJMER) VIDYUT VITRAN NIGAM/.test(r.q))) return null;
+  const amount = s => { const t = String(s).replace(/,/g, '').trim(); return /^-?\d*\.?\d+$/.test(t) ? parseFloat(t) : null; };
+  const head = (re, after = -1) => all.find(r => r.y > after && re.test(r.q));
+  // The figure under a heading: the nearest one below whose middle lies within the heading's width.
+  const under = (h, reach = 45) => {
+    if (!h) return null;
+    const mid = r => r.x + (r.w || 0) / 2;
+    const v = all.filter(r => r.y > h.y + 3 && r.y < h.y + reach && amount(r.s) !== null && mid(r) > h.x - 14 && mid(r) < h.x + (h.w || 0) + 14)
+      .sort((a, b) => a.y - b.y || Math.abs(mid(a) - mid(h)) - Math.abs(mid(b) - mid(h)))[0];
+    return v ? amount(v.s) : null;
+  };
+  const out = {};
+  const put = (k, v, line, via = 'pdf') => { if (v !== null && v !== undefined && (typeof v !== 'number' || Number.isFinite(v))) out[k] = { value: v, line, via }; };
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const bm = head(/^BILLING MONTH$/), rd = head(/^READING DATE$/);
+  const ym = bm && all.find(r => r.y > bm.y && r.y < bm.y + 40 && Math.abs(r.x - bm.x) < 30 && /^20\d{2}(0[1-9]|1[0-2])$/.test(r.s.trim()));
+  const read = rd && all.find(r => r.y > rd.y && r.y < rd.y + 40 && Math.abs(r.x - rd.x) < 30 && /^\d{2}-\d{2}-20\d{2}$/.test(r.s.trim()));
+  let y = null, m = null;
+  if (read) { const [d, mm, yy] = read.s.trim().split('-').map(Number); y = yy; m = mm; if (d <= 7) { m--; if (!m) { m = 12; y--; } } }
+  else if (ym) { y = +ym.s.slice(0, 4); m = +ym.s.slice(4) - 1; if (!m) { m = 12; y--; } }
+  if (y && m) put('month', `${MON[m - 1]} ${String(y).slice(2)}`, read ? `Reading date ${read.s}` : `Billing month ${ym.s}`);
+  const acc = head(/^K\.$/) && all.find(r => /^\d{10,14}$/.test(r.s.trim()) && r.y > 130 && r.y < 160);
+  if (acc) put('consumerNo', acc.s.trim(), 'K. No.');
+  const dem = head(/^DEMAND\(KVA\)$/);
+  put('contract', under(dem, 30), 'Contract demand (kVA)');
+  // The meter table: a row for KWH, KVAH and KVA; the Consumption column is the units.
+  const cons = head(/^CONSUMPTION$/, head(/^\(A\) METER READING/)?.y ?? 0);
+  const meterRow = q => { const n = all.find(r => r.q === q && cons && r.y > cons.y && r.y < cons.y + 80); return n && cons ? all.find(r => Math.abs(r.y - n.y) < 4 && Math.abs(r.x - cons.x) < 20 && amount(r.s) !== null) : null; };
+  put('kvah', amount(meterRow('KVAH')?.s), 'Meter: KVAH consumption');
+  put('actualMD', amount(meterRow('KVA')?.s), 'Meter: KVA (maximum demand)');
+  put('billingDemand', under(head(/^BILLING DEMAND$/)), 'Billing demand');
+  put('pf', under(head(/^AV\. P\.F\.$/)), 'Average power factor');
+  // Units billed this month (the meter's units less the open-access and test units).
+  put('kwh', under(head(/^KWH CONSP\.$/)) ?? amount(meterRow('KWH')?.s), 'KWH consumption');
+  put('touDiscUnits', under(head(/^OFF PEAK CONSUMTION$/)), 'Off-peak consumption (12:00 to 16:00)');
+  const peaks = all.filter(r => r.q === 'PEAK HOURS').map(h => under(h, 45)).filter(v => v !== null);
+  if (peaks.length) put('todPeak', Math.round(peaks.reduce((a, b) => a + b, 0) * 100) / 100, 'Peak hours consumption');
+  const rate = head(/^CHARGED EC$/);
+  const rv = rate && all.find(r => Math.abs(r.y - rate.y) < 9 && r.x > rate.x + 40 && r.x < rate.x + 120 && amount(r.s) !== null);
+  if (rv) put('energyRate', amount(rv.s), 'Charged EC rate');
+  const charges = head(/^\(B\) CHARGES/);
+  const after = charges ? charges.y : 0;
+  put('energyCharge', under(head(/^ENERGY CHARGES$/, after)), 'Energy charges');
+  put('demandCharge', under(head(/^FIXED CHARGES$/, after)), 'Fixed charges');
+  const fuel = ['REGULAR FUEL AMT.', 'BASE FUEL AMT', 'SPECIAL FUEL AMT.'].map(q => under(all.find(r => r.q === q), 40)).filter(v => v !== null);
+  if (fuel.length) put('fuelSurcharge', Math.round(fuel.reduce((a, b) => a + b, 0) * 100) / 100, 'Regular + base + special fuel surcharge');
+  const tod = under(head(/^TOD REBATE$/), 40);
+  if (tod !== null) put('touDiscount', Math.abs(tod), 'TOD rebate');
+  put('totConsBilled', under(head(/^CURRENT ND$/)), 'Current ND (the Nigam\'s charges)');
+  put('duty', under(head(/^CURRENT ED$/)), 'Current ED');
+  put('net', under(head(/^TOTAL CURRENT$/)), 'Total current');
+  return out;
+}
+
 /** The consumer number in printed words, as on a bill's second page or a text PDF. */
 function consumerNoIn(text) {
   const m = /consumer\s*(?:no|number|num)?\.?\s*[:.\-]?\s*([0-9][0-9\-\/]{3,20})/i.exec(String(text || ''));
@@ -916,24 +1230,29 @@ function billScore(r) {
  * One page or photograph. Tried plainly first; a poor result is tried again sharpened for shadows,
  * then turned, and the best reading wins. A clean page takes one pass.
  */
-async function ocrImage(dataUrl, status) {
-  const passes = [{}, { lines: true, edge: 3400, psm: '6', say: 'Clearing the table lines and reading again…' }, { threshold: true, edge: 2600, say: 'Sharpening the picture and reading again…' },
-    { quarter: 1, threshold: true, say: 'Turning the picture…' }, { quarter: 3, threshold: true, say: 'Turning the picture…' }, { quarter: 2, threshold: true, say: 'Turning the picture…' }];
-  let best = null, bestScore = -1;
+async function ocrImage(dataUrl, status, signal) {
+  // PaddleOCR only: straight, then turned when the page made no sense.
+  const passes = [{}, { quarter: 1, say: 'Turning the picture…' }, { quarter: 3, say: 'Turning the picture…' }, { quarter: 2, say: 'Turning the picture…' }];
+  let best = null, bestScore = -1, upright = false;
   for (const p of passes) {
-    const r = await ocrOnce(dataUrl, status, p);
+    if (signal?.aborted) throw new Error('stopped');
+    if (paddleBroken) throw new Error('PaddleOCR could not start in this browser. Type this bill in, or try Chrome or Edge on a computer.');
+    if (p.quarter && upright) continue; // read cleanly, so the right way up: turning it only wastes minutes
+    if (p.quarter && bestScore >= 30) continue; // already the right way up
+    let r;
+    try { r = await paddleOnce(dataUrl, status, p); }
+    catch (e) { if (signal?.aborted || paddleBroken || !best) throw e; continue; } // a turned reading that failed: keep the straight one
+    // Many lines read with confidence: the page is straight, whatever is on it.
+    if (!p.quarter && r.lineCount >= 15 && r.conf >= 0.8) upright = true;
     const score = billScore(r);
+    if (p.quarter) r.turned = true; // its word positions are on the turned picture, not the saved one
     if (score > bestScore) { best = r; bestScore = score; }
     if (bestScore >= 72) break; // eight or more figures in hand
-    // Sideways pictures read as noise. A page read well enough to know what it is need not be turned.
-    if (p.threshold && bestScore >= 30) break;
+    // A page PaddleOCR read cleanly is done: turning a straight page only wastes minutes. What it found is what the page holds (an adjustment report,
+    // a notice or an advert finds nothing, and is left out as not a bill).
+    if (upright) break;
   }
-  // The GVCL HT form: read its cells one by one.
-  if (best && best.tokens.some(q => /^summary$/i.test(q.t)) && best.tokens.some(q => /^consumption$/i.test(q.t))) {
-    status('Reading the figures one by one…');
-    best.cells = await readCells(dataUrl, best, status).catch(() => null);
-    bestScore = billScore(best);
-  }
+  if (!best) return { text: '', tokens: [], width: 0, score: 0 };
   return { ...best, score: bestScore }; // no text at all simply scores nothing: "not a bill"
 }
 const NOT_A_BILL = 14;
@@ -963,61 +1282,200 @@ function joinScans(list) {
     if (last && !twoBills && (!month || !last.month || month === last.month)) {
       for (const [k, h] of Object.entries(hits)) if (!last.hits[k]) last.hits[k] = h;
       last.month ||= month;
-      if (s.r.score > last.score) { last.score = s.r.score; last.img = s.img; last.name = s.name; }
-    } else bills.push({ hits, month, score: s.r.score, img: s.img, name: s.name });
+      if (s.r.score > last.score) { last.score = s.r.score; last.img = s.img; last.name = s.name; last.r = s.r; }
+    } else bills.push({ hits, month, score: s.r.score, img: s.img, name: s.name, r: s.r });
   }
-  return bills.map(b => hitsToBill(b.hits, 'ocr', b.name, b.img));
+  // The words of the page kept with the picture, with where they sit (the consumer number check uses
+  // them). A reading of the turned picture does not match the saved picture, so it is not kept.
+  return bills.map(b => hitsToBill(b.hits, 'ocr', b.name, b.img,
+    b.r && !b.r.turned && b.r.tokens?.length ? { tokens: b.r.tokens, width: b.r.width } : null));
 }
 
-const hitsToBill = (hits, how, name, img) => {
+const hitsToBill = (hits, how, name, img, words = null) => {
   addDerivedRateHits(hits);
   const fields = {}, sources = {};
   for (const [k, h] of Object.entries(hits)) { fields[k] = h.value; sources[k] = h.via === 'derived' ? 'derived' : how; }
-  return { fields, sources, how, name, img };
+  const doubt = sanityCheck(fields);
+  for (const k of Object.keys(doubt)) delete sources[k];
+  return { fields, sources, doubt, how, name, img, words };
 };
 
-/** Every bill in the files given: PDFs (one or many bills) and photographs. status(text) reports progress. */
-export async function readBills(files, status = () => {}) {
-  const out = [], scanned = [], skipped = [];
+/**
+ * Figures no bill can carry are taken out, so they are typed from the picture instead of trusted: a
+ * power factor above 1, a bill amount far from the units at any rate, duty bigger than the bill. What
+ * was read is kept aside (doubt), to show beside the empty box. Returns { field: value read }.
+ */
+function sanityCheck(f) {
+  const doubt = {};
+  const n = k => (typeof f[k] === 'number' && Number.isFinite(f[k]) ? f[k] : null);
+  const drop = k => { if (f[k] !== undefined && f[k] !== null) { doubt[k] = f[k]; delete f[k]; } };
+  const MONEY = ['net', 'totConsBilled', 'energyCharge', 'demandCharge', 'fuelSurcharge', 'duty', 'fppasVar'];
+  for (const k of ['kwh', 'kvah', 'kvarh', 'actualMD', 'billingDemand', 'contract', 'pf', 'energyRate', 'fppaRate', 'todNight', 'todPeak', ...MONEY])
+    if (n(k) !== null && n(k) < 0) drop(k);
+  if (n('pf') !== null && (n('pf') > 1 || n('pf') < 0.3)) drop('pf');
+  if (n('kwh') !== null && n('kwh') < 1) drop('kwh');
+  for (const k of ['energyRate', 'fppaRate']) if (n(k) !== null && n(k) > 25) drop(k);
+  // A charge of nothing is a charge not read.
+  for (const k of ['kwh', 'net', 'energyCharge', 'energyRate', 'totConsBilled', 'actualMD', 'billingDemand', 'contract']) if (n(k) === 0) drop(k);
+  // The bill amount is the consumption charges plus duty and a few small items.
+  if (n('net') && n('totConsBilled') && (n('net') < n('totConsBilled') * 0.9 || n('net') > n('totConsBilled') * 1.6)) drop('net');
+  // Nor less than its own main charges (a net payable after an advance or credit is not this month's bill).
+  const parts = (n('energyCharge') || 0) + (n('demandCharge') || 0) + (n('fuelSurcharge') || 0);
+  if (n('net') && parts && n('net') < parts * 0.85) drop('net');
+  // The units must fit the demand: a load factor between 0.5% and 100% of the month's 744 hours.
+  // The largest demand on the bill: a demand misread small must not throw out good units.
+  const kva = Math.max(n('actualMD') || 0, n('billingDemand') || 0, n('contract') || 0) || null;
+  const lfOk = u => !kva || (u <= kva * 744 * 1.05 && u >= kva * 744 * 0.005);
+  const moneyOk = u => (n('net') && n('net') / u >= 2.5 && n('net') / u <= 40) || (n('energyCharge') && n('energyCharge') / u >= 1.5 && n('energyCharge') / u <= 15);
+  if (n('kwh') && !lfOk(n('kwh'))) { if (moneyOk(n('kwh'))) { if (n('kwh') > kva * 744 * 1.05) for (const k of ['actualMD', 'billingDemand', 'contract']) drop(k); } else drop('kwh'); }
+  // Units against money: an HT bill comes to about 4 to 25 rupees a unit, all charges in.
+  const kwh = n('kwh'), net = n('net'), ec = n('energyCharge');
+  const ecOk = kwh && ec ? ec / kwh >= 1.5 && ec / kwh <= 15 : null;
+  if (kwh && net && (net / kwh < 2.5 || net / kwh > 40)) {
+    if (ecOk === true) drop('net');
+    else if (ec && net / ec >= 1 && net / ec <= 4) drop('kwh');
+    else if (kva) drop('net'); // the units fit the demand, so the amount is the misread one
+    else { drop('net'); drop('kwh'); }
+  } else if (ecOk === false && n('kwh') && n('net')) drop('energyCharge');
+  // With no units read, the time-of-day units still show the scale of the bill.
+  const floor = n('kwh') ? null : Math.max(n('todNight') || 0, n('touDiscUnits') || 0);
+  if (floor) {
+    if (n('net') !== null && n('net') < floor * 2.5) drop('net');
+    if (n('energyCharge') !== null && n('energyCharge') < floor * 1.5) drop('energyCharge');
+    if (n('kvah') !== null && n('kvah') < floor) drop('kvah');
+  }
+  if (kva && n('net') !== null && n('net') > kva * 744 * 40) drop('net');
+  const bill = n('net') ?? n('totConsBilled');
+  if (bill) for (const k of ['energyCharge', 'demandCharge', 'fuelSurcharge', 'duty', 'fppasVar']) if (n(k) !== null && n(k) > bill * 1.05) drop(k);
+  if (n('net') && n('duty') !== null && n('duty') > n('net') * 0.3) drop('duty');
+  if (n('kwh') && n('kvah') !== null && (n('kvah') < n('kwh') * 0.98 || n('kvah') > n('kwh') / 0.3)) drop('kvah');
+  if (n('kwh') && n('kvarh') !== null && n('kvarh') > n('kwh') * 3) drop('kvarh');
+  // Demand is charged at roughly 100 to 1,000 rupees a kVA a month.
+  const dkva = n('billingDemand') || n('actualMD');
+  if (dkva && n('demandCharge') !== null && (n('demandCharge') < dkva * 100 || n('demandCharge') > dkva * 1000)) drop('demandCharge');
+  const cd = n('contract');
+  if (cd && n('billingDemand') !== null && (n('billingDemand') > cd * 3 || n('billingDemand') < cd * 0.3)) drop('billingDemand');
+  if (cd && n('actualMD') !== null && n('actualMD') > cd * 4) drop('actualMD');
+  // A month has at most 744 hours: the demand must be able to carry the units.
+  if (n('kwh') && n('actualMD') && n('actualMD') * 744 < n('kwh') * 0.9) drop('actualMD');
+  for (const k of ['todNight', 'todPeak', 'touDiscUnits']) if (n('kwh') && n(k) !== null && n(k) > n('kwh') * 1.02) drop(k);
+  return doubt;
+}
+
+/** At most n of these at once; the rest wait their turn, in order. */
+const limiter = n => {
+  let active = 0;
+  const waiting = [];
+  const next = () => {
+    if (active >= n || !waiting.length) return;
+    active++;
+    const [fn, res, rej] = waiting.shift();
+    Promise.resolve().then(fn).then(res, rej).finally(() => { active--; next(); });
+  };
+  return fn => new Promise((res, rej) => { waiting.push([fn, res, rej]); next(); });
+};
+const KEY_FIGURES = ['kwh', 'net', 'pf', 'actualMD', 'energyCharge', 'demandCharge', 'fuelSurcharge', 'duty', 'contract', 'billingDemand'];
+const keyFound = bill => KEY_FIGURES.filter(k => bill.fields[k] !== undefined && bill.fields[k] !== null).length;
+
+/**
+ * Every bill in the files given: PDFs (one or many bills) and photographs.
+ *   status(text)      the latest step, in words
+ *   progress(state)   { files: [{ name, state, pages, done, found, note }], lanes } after every change;
+ *                     state is waiting, opening, reading, done, few (read, but few figures), notbill,
+ *                     failed or stopped
+ *   signal            an AbortSignal: stops the readers; bills already read are still returned
+ * Files are read side by side, and so are the pages of a scanned PDF; text PDFs take a moment each.
+ */
+export async function readBills(files, opts = {}) {
+  if (typeof opts === 'function') opts = { status: opts };
+  const { status = () => {}, progress = () => {}, signal } = opts;
+  pool.size = readerLanes();
+  const track = files.map(f => ({ name: f.name, state: 'waiting', pages: 0, done: 0, found: 0, note: '' }));
+  const emit = () => { try { progress({ files: track.map(t => ({ ...t })), lanes: pool.size }); } catch { /* the page's own drawing */ } };
+  const mark = (i, patch) => { Object.assign(track[i], patch); emit(); };
+  const stopAll = () => stopPaddle();
+  signal?.addEventListener('abort', stopAll, { once: true });
+  emit();
+  // Pages in flight: enough to keep every reader busy (each page is cut into bands), few enough that the
+  // first bills come back early instead of all of them together at the end.
+  const pages = limiter(Math.max(1, Math.ceil(pool.size / 2)));
+  const opening = limiter(2); // a PDF is drawn page by page into pictures: two at a time is plenty
+  const perFile = files.map(() => []), photos = [], skipped = [];
+  const readPage = (i, dataUrl, label) => pages(async () => {
+    if (signal?.aborted) throw new Error('stopped');
+    mark(i, { state: 'reading', note: label });
+    const r = await ocrImage(dataUrl, t => { status(`${files[i].name}: ${t}`); mark(i, { note: t }); }, signal);
+    mark(i, { done: track[i].done + 1 });
+    return r;
+  });
+  const finish = (i, bills, notBill) => {
+    const found = bills.reduce((n, b) => Math.max(n, keyFound(b)), 0);
+    mark(i, { state: bills.length ? (found >= 4 ? 'done' : 'few') : notBill ? 'notbill' : 'few', found, note: '' });
+  };
   try {
-    for (const file of files) {
-      status(`Opening ${file.name}…`);
+    await Promise.all(files.map((file, i) => (async () => {
       if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        mark(i, { state: 'opening', note: 'Opening…' });
         const bills = [];
-        await ingestBillPdf(file, b => bills.push(b));
+        await opening(() => ingestBillPdf(file, b => bills.push(b)));
+        mark(i, { pages: bills.reduce((n, b) => n + (b.textLayer ? 1 : b.pages.length), 0) });
+        const out = [], scanned = [];
         for (const b of bills) {
           if (b.textLayer) {
-            const hits = extractBill(b.tokens.length ? b.tokens : b.text), no = consumerNoIn(b.text);
-            if (no) hits.consumerNo = { value: no, line: 'consumer no', via: 'text' };
-            Object.assign(hits, textForm(b.tokens));
-            out.push(hitsToBill(hits, 'pdf', b.src, b.img));
+            // A Torrent bill is read by its own layout only: the word matcher misreads it.
+            const torrent = torrentForm(b.runs) || rajForm(b.runs);
+            if (torrent && torrent.kwh) out.push(hitsToBill(torrent, 'pdf', b.src, b.img));
+            else {
+              const hits = extractBill(b.tokens.length ? b.tokens : b.text), no = consumerNoIn(b.text);
+              if (no) hits.consumerNo = { value: no, line: 'consumer no', via: 'text' };
+              Object.assign(hits, textForm(b.tokens));
+              out.push(hitsToBill(hits, 'pdf', b.src, b.img));
+            }
+            mark(i, { done: track[i].done + 1 });
             continue;
           }
-          // A scanned PDF: pictures of pages, often with notices and adverts between the bills.
-          let n = 0;
-          for (const page of b.pages) {
-            status(`${file.name}: page ${page.no}…`);
-            const r = await ocrImage(page.sharp || page.img.dataUrl, status);
-            if (r.score < NOT_A_BILL) { skipped.push(`${file.name} page ${page.no}`); continue; }
-            scanned.push({ r, name: `${file.name} p${page.no}`, img: page.img });
-            n++;
-          }
-          if (!n) status(`${file.name}: no bill found`);
+          // A scanned PDF: pictures of pages, often with notices and adverts between the bills. Its pages
+          // are read side by side and put back in order.
+          const reads = await Promise.all(b.pages.map(page => readPage(i, page.sharp || page.img.dataUrl, `Page ${page.no}`)));
+          b.pages.forEach((page, k) => {
+            if (reads[k].score < NOT_A_BILL) skipped.push(`${file.name} page ${page.no}`);
+            else scanned.push({ r: reads[k], name: `${file.name} p${page.no}`, img: page.img });
+          });
         }
-        out.push(...joinScans(scanned.splice(0)));
+        out.push(...joinScans(scanned));
+        perFile[i] = out;
+        finish(i, out, bills.length > 0);
       } else {
+        mark(i, { state: 'opening', pages: 1, note: 'Opening…' });
         const original = await fileToDataUrl(file);
         const img = await shrink(original);
-        const r = await ocrImage(original, status);
-        if (r.score < NOT_A_BILL) { skipped.push(file.name); continue; }
-        scanned.push({ r, name: file.name, img });
+        const r = await readPage(i, original, 'Photo');
+        if (r.score < NOT_A_BILL) { skipped.push(file.name); finish(i, [], true); return; }
+        photos.push({ i, s: { r, name: file.name, img } });
+        const one = joinScans([{ r, name: file.name, img }]);
+        finish(i, one, false);
       }
-    }
-    out.push(...joinScans(scanned)); // photographs: two sides of one bill come together
+    })().catch(e => {
+      const stopped = signal?.aborted || e.message === 'stopped';
+      mark(i, { state: stopped ? 'stopped' : 'failed', note: stopped ? '' : e.message });
+    })));
   } finally {
-    if (worker) { await worker.terminate().catch(() => {}); worker = null; }
+    signal?.removeEventListener('abort', stopAll);
+    stopAll(); // the readers take a few hundred MB while loaded; the browser cache keeps the download
+    paddleBroken = false; // one bad page or a slow start is no reason to skip it for the next bills
   }
+  const out = perFile.flat();
+  // Photographs: the two sides of one bill come together, in the order the files were chosen.
+  out.push(...joinScans(photos.sort((a, b) => a.i - b.i).map(p => p.s)));
   out.skipped = skipped;
+  out.files = track.map(t => ({ ...t }));
   return out;
 }
-export { BILL_FIELDS, extractBill, consumerNoIn, textForm };
+export { ocrImage, pageHits, formFit, BILL_FIELDS, sanityCheck, extractBill, consumerNoIn, textForm, torrentForm, rajForm, fixGroupingPoints };
+/* One page through PaddleOCR and its figures: for checking the reader on real bills. */
+export async function readPageWith(engine, dataUrl, status = () => {}, opts = {}) {
+  pool.size = opts.lanes || readerLanes();
+  const r = await paddleOnce(dataUrl, status, opts);
+  return { hits: pageHits(r), score: billScore(r), text: r.text, ms: r.ms };
+}
+export function stopReaders() { stopPaddle(); }

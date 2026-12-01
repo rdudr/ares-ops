@@ -1,6 +1,6 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, createReadStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './lib/db.js';
@@ -8,7 +8,7 @@ import { HttpError, createRouter, securityHeaders, sendJson, readJson, parseCook
 import { loadSession, isManager, WEB_MAX_MS } from './lib/auth.js';
 import { registerConsoleRoutes } from './lib/routes-console.js';
 import { registerDeviceRoutes } from './lib/routes-device.js';
-import { registerDataRoutes } from './lib/routes-data.js';
+import { registerDataRoutes, tidyUploads } from './lib/routes-data.js';
 import { registerRecordRoutes } from './lib/routes-records.js';
 import { registerReportRoutes } from './lib/routes-report.js';
 import { handleMcp } from './lib/mcp.js';
@@ -56,6 +56,8 @@ function allowedAppOrigin(origin) {
 
 const COOKIE = config.secureCookies ? '__Host-ares' : 'ares';
 
+const PADDLE_TYPES = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.tar': 'application/x-tar' };
+
 export function createServer(db, { filesDir = config.filesDir, reportConnector = config.reportConnector } = {}) {
   const setupCode = crypto.randomBytes(6).toString('hex').toUpperCase();
   const router = createRouter();
@@ -82,10 +84,14 @@ export function createServer(db, { filesDir = config.filesDir, reportConnector =
     '/ledger-factors.json': ['ledger-factors.json', 'application/json; charset=utf-8'],
     '/ledger-tariffs.json': ['ledger-tariffs.json', 'application/json; charset=utf-8'],
     '/vendor/xlsx.full.min.js': ['vendor/xlsx.full.min.js', 'text/javascript; charset=utf-8'],
-    // The bill reader runs here, not on a CDN, so it works under this page's security policy.
-    ...Object.fromEntries(['tesseract.min.js', 'worker.min.js', 'tesseract-core-lstm.wasm.js', 'tesseract-core-simd-lstm.wasm.js', 'pdf.min.js', 'pdf.worker.min.js']
+    // The bill reader runs here, not on a CDN, so it works under this page's security policy:
+    // pdf.js for PDFs, and PaddleOCR (tools/bundle-paddle.mjs) for scans and photos: its worker,
+    // ONNX Runtime's WebAssembly and the models.
+    ...Object.fromEntries(['pdf.min.js', 'pdf.worker.min.js']
       .map(f => [`/vendor/ocr/${f}`, [`vendor/ocr/${f}`, 'text/javascript; charset=utf-8']])),
-    '/vendor/ocr/eng.traineddata.gz': ['vendor/ocr/eng.traineddata.gz', 'application/gzip'],
+    ...Object.fromEntries((existsSync(path.join(here, 'public', 'vendor', 'paddle')) ? readdirSync(path.join(here, 'public', 'vendor', 'paddle')) : [])
+      .filter(f => PADDLE_TYPES[path.extname(f)])
+      .map(f => [`/vendor/paddle/${f}`, [`vendor/paddle/${f}`, PADDLE_TYPES[path.extname(f)]]])),
     '/logo.png': ['logo.png', 'image/png'],
     '/hero.jpg': ['hero.jpg', 'image/jpeg'],
     // Each app's own logo (public/icons/<app code>.png), for cards, the menu and dialogs.
@@ -107,9 +113,13 @@ export function createServer(db, { filesDir = config.filesDir, reportConnector =
       if (!url.pathname.startsWith('/api/')) {
         const f = req.method === 'GET' && files[url.pathname];
         if (!f) throw new HttpError(404, 'Not found.');
-        // The OCR worker runs WebAssembly; only its own files get that permission, never the Console page.
-        if (url.pathname.startsWith('/vendor/ocr/')) res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data:");
+        // The OCR workers run WebAssembly; only their own files get that permission, never the Console page.
+        if (url.pathname.startsWith('/vendor/ocr/') || url.pathname.startsWith('/vendor/paddle/')) {
+          res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data: blob:; worker-src 'self' blob:");
+        }
         res.writeHead(200, { 'Content-Type': f[1], 'Cache-Control': url.pathname.startsWith('/vendor/') ? 'public, max-age=86400' : 'no-cache' });
+        // The reader's models and runtime are tens of megabytes: streamed, not read into memory per request.
+        if (url.pathname.startsWith('/vendor/paddle/')) return createReadStream(path.join(here, 'public', f[0])).on('error', () => res.destroy()).pipe(res);
         return res.end(readFileSync(path.join(here, 'public', f[0])));
       }
 
@@ -212,13 +222,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   process.on('unhandledRejection', err => console.error(new Date().toISOString(), 'unhandled rejection', err));
   const db = openDb(config.dbFile);
   const { server, setupCode } = createServer(db);
-  // Remove expired sessions every hour.
-  // Every hour: expired sessions; connector tokens ended more than 90 days ago; connector calls older than a year.
+  // Every hour: expired sessions; connector tokens ended more than 90 days ago; connector calls older
+  // than a year; uploads left unfinished for a week (with their partial files).
   setInterval(() => {
     const now = Date.now();
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
     db.prepare('DELETE FROM mcp_tokens WHERE COALESCE(revoked_at, expires_at) < ?').run(now - 90 * 864e5);
     db.prepare('DELETE FROM mcp_log WHERE at < ?').run(now - 365 * 864e5);
+    try { tidyUploads(db, config.filesDir, now); } catch (e) { console.error(new Date().toISOString(), 'upload tidy-up', e); }
   }, 3600000).unref();
   watchCea(db);
   server.listen(config.port, config.host, () => {

@@ -1,7 +1,16 @@
 // Energy Ledger: the Console menu where a company's electricity bills, energy baseline and GHG inputs
 // are entered. Plain JS like the rest of the Console; all text goes through textContent. Figures come
-// from ledger-calc.js. Everything saved here stays with the audit. Docs: docs/ENERGY-LEDGER.md.
+// from ledger-calc.js. Everything saved here is what Report Studio reads. Docs: docs/ENERGY-LEDGER.md.
 import * as K from './ledger-calc.js';
+
+/** The bill reader, loaded when first needed; tried three times so a dropped connection does not stop a bill. */
+let ocrLib = null;
+const loadOcr = () => (ocrLib ||= (async () => {
+  for (let n = 0; ; n++) {
+    try { return await import(n ? `./ledger-ocr.js?r=${Date.now()}` : './ledger-ocr.js'); }
+    catch (ex) { if (n >= 2) { ocrLib = null; throw new Error('The bill reader could not load: the connection dropped. Please try again.'); } await new Promise(r => setTimeout(r, n ? 1500 : 600)); }
+  }
+})());
 
 const { num, parseMonth, monthKey, monthLabel } = K;
 let x; // the Console's helpers: { h, api, toast, icon, ago, fmtDate, field, logoImg, state }
@@ -30,7 +39,7 @@ const svg = (tag, attrs = {}, ...kids) => {
   for (const c of kids.flat()) if (c) el.append(c);
   return el;
 };
-const niceMax = v => { if (!(v > 0)) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = (v * 1.04) / p; return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10, 12].find(s => s >= m) * p; };
+const niceMax = v => { if (!(v > 0)) return 1; const p = 10 ** Math.floor(Math.log10(v)); const m = (v * 1.04) / p; return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].find(s => s >= m) * p; };
 const short = v => (Math.abs(v) >= 1e7 ? `${+(v / 1e7).toFixed(2)} Cr` : Math.abs(v) >= 1e5 ? `${+(v / 1e5).toFixed(2)} L` : Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(2)}k` : `${+v.toFixed(2)}`);
 const barPath = (bx, y, w, h, r) => { const c = Math.min(r, h, w / 2); return `M${bx},${y + h}V${y + c}Q${bx},${y} ${bx + c},${y}H${bx + w - c}Q${bx + w},${y} ${bx + w},${y + c}V${y + h}Z`; };
 
@@ -45,12 +54,12 @@ function chart({ title, unit, labels, series, kind = 'bars', refLine = null, fmt
   const step = (W - L - R) / Math.max(labels.length, 1);
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${title}, ${unit}`, class: 'lg-chart' });
   for (const f of [0, 0.25, 0.5, 0.75, 1]) {
-    root.append(svg('line', { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f), style: 'stroke:var(--sep)' }));
-    const t = svg('text', { x: L - 6, y: y(max * f) + 3.5, 'text-anchor': 'end', 'font-size': 11, style: 'fill:var(--label-2)' }); t.textContent = short(max * f); root.append(t);
+    root.append(svg('line', { x1: L, x2: W - R, y1: y(max * f), y2: y(max * f), stroke: 'rgba(0,0,0,.08)' }));
+    const t = svg('text', { x: L - 6, y: y(max * f) + 3.5, 'text-anchor': 'end', 'font-size': 11, fill: 'rgba(0,0,0,.65)' }); t.textContent = short(max * f); root.append(t);
   }
   labels.forEach((lab, i) => {
     if (labels.length > 7 && i % 2) return; // every other month, so the labels do not touch
-    const t = svg('text', { x: L + step * (i + 0.5), y: H - 7, 'text-anchor': 'middle', 'font-size': 11, style: 'fill:var(--label-2)' }); t.textContent = lab; root.append(t);
+    const t = svg('text', { x: L + step * (i + 0.5), y: H - 7, 'text-anchor': 'middle', 'font-size': 11, fill: 'rgba(0,0,0,.65)' }); t.textContent = lab; root.append(t);
   });
   const hover = (i, ev) => {
     tip.replaceChildren(x.h('b', {}, labels[i]), ...series.map(s => x.h('div', {}, `${series.length > 1 ? `${s.name}: ` : ''}${s.values[i] === null || s.values[i] === undefined ? '—' : fmt(s.values[i])} ${unit}`)));
@@ -79,11 +88,11 @@ function chart({ title, unit, labels, series, kind = 'bars', refLine = null, fmt
       let d = '', pen = false; // a month with no figure leaves a gap in the line
       for (const p of pts) { if (p) { d += `${pen ? 'L' : 'M'}${p[0]},${p[1]}`; pen = true; } else pen = false; }
       root.append(svg('path', { d, fill: 'none', stroke: COLORS[si % COLORS.length], 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-      for (const p of pts) if (p) root.append(svg('circle', { cx: p[0], cy: p[1], r: 4, fill: COLORS[si % COLORS.length], style: 'stroke:var(--card)', 'stroke-width': 2 }));
+      for (const p of pts) if (p) root.append(svg('circle', { cx: p[0], cy: p[1], r: 4, fill: COLORS[si % COLORS.length], stroke: '#fff', 'stroke-width': 2 }));
     });
   }
   if (refLine) {
-    root.append(svg('line', { x1: L, x2: W - R, y1: y(refLine.value), y2: y(refLine.value), style: 'stroke:var(--label)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+    root.append(svg('line', { x1: L, x2: W - R, y1: y(refLine.value), y2: y(refLine.value), stroke: '#111', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
   }
   labels.forEach((_, i) => {
     const hit = svg('rect', { x: L + step * i, y: T, width: step, height: H - T - B, fill: 'transparent' });
@@ -92,7 +101,7 @@ function chart({ title, unit, labels, series, kind = 'bars', refLine = null, fmt
     root.append(hit);
   });
   const legend = series.length > 1 || refLine ? x.h('div', { class: 'lg-legend' }, series.length > 1 ? series.map((s, i) => x.h('span', {}, swatch(i), s.name)) : null,
-    refLine ? x.h('span', {}, svg('svg', { width: 18, height: 4, 'aria-hidden': 'true' }, svg('line', { x1: 0, x2: 18, y1: 2, y2: 2, style: 'stroke:var(--label)', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' })), refLine.label) : null) : null;
+    refLine ? x.h('span', {}, svg('svg', { width: 18, height: 4, 'aria-hidden': 'true' }, svg('line', { x1: 0, x2: 18, y1: 2, y2: 2, stroke: '#111', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' })), refLine.label) : null) : null;
   const table = x.h('details', { class: 'lg-figs noprint' }, x.h('summary', {}, 'See the figures'), x.h('div', { class: 'lg-scroll' }, x.h('table', { class: 'lg-t' },
     x.h('thead', {}, x.h('tr', {}, x.h('th', {}, 'Month'), series.map(s => x.h('th', { class: 'n' }, `${series.length > 1 ? s.name : title} (${unit})`)))),
     x.h('tbody', {}, labels.map((l, i) => x.h('tr', {}, x.h('td', {}, l), series.map(s => x.h('td', { class: 'n' }, s.values[i] === null || s.values[i] === undefined ? '—' : fmt(s.values[i])))))))));
@@ -140,7 +149,7 @@ export async function ledgerHome(holder, helpers) {
     holder.replaceChildren(x.h('div', {},
       x.h('div', { class: 'head' }, x.h('div', { class: 'row', style: 'gap:14px;flex-wrap:nowrap' },
         x.h('img', { src: '/icons/bills.png', alt: '', width: 56, height: 56, class: 'lg-logo' }),
-        x.h('div', {}, x.h('h1', {}, 'Energy Ledger'), x.h('p', { class: 'muted small' }, 'One place for a company’s electricity bills, energy baseline and GHG data. It is kept with the audit.')))),
+        x.h('div', {}, x.h('h1', {}, 'Energy Ledger'), x.h('p', { class: 'muted small' }, 'One place for a company’s electricity bills, energy baseline and GHG data. What is entered here goes straight into Report Studio.')))),
       ceaNotice(st, addBtn),
       tariffNote ? x.h('div', { class: 'lg-notice warn' }, x.h('div', {}, x.h('b', {}, 'Tariff order update needed'), x.h('p', { class: 'small' }, tariffNote))) : null,
       x.h('section', { class: 'card' },
@@ -177,7 +186,7 @@ export async function ledgerHome(holder, helpers) {
           x.h('p', { class: 'small muted' }, `${factors.source}. ${factors.items.length} factors for fuels, bioenergy, refrigerants, well-to-tank, water, materials, waste and hotel stays, picked from a list on the GHG screen so nothing needs typing.`),
           x.h('h3', { class: 'lg-h3' }, 'Notes'),
           x.h('ul', { class: 'small lg-notes' },
-            x.h('li', {}, 'Every grid factor shows the CEA version it came from, on screen, in the report and in Excel.'),
+            x.h('li', {}, 'Every grid factor shows the CEA version it came from, on screen, in the report and in Report Studio.'),
             x.h('li', {}, 'The Console looks at the CEA website once a day. When a new version appears, a notice shows here and on the Overview, and the activity log records it.'),
             x.h('li', {}, 'A new version is added by the Super Admin from its User Guide, so nobody’s report changes by itself. Each company then chooses when to move to it.'),
             x.h('li', {}, 'CEA factors are CO₂ only, not CO₂e. DEFRA factors are UK values; use a plant’s own factor where it has one.'))))));
@@ -228,13 +237,21 @@ const L = { live: [], dirty: new Set(), versions: {}, timer: null, saving: false
 
 export async function ledgerCompany(holder, id, helpers, { solo = false } = {}) {
   x = helpers;
+  if (L.id && L.id !== id) {
+    // Bills being read belong to the company they were chosen for: never to the one opened now.
+    if (reader.busy) { reader.ctl.abort(); x.toast('Reading the bills was stopped: they belonged to the company you left. Upload them again there.'); }
+    // The last company's unsaved edits go to it before this page takes its place.
+    clearTimeout(L.timer);
+    for (let i = 0; i < 100 && L.saving; i++) await new Promise(r => setTimeout(r, 100));
+    if (L.dirty.size && !L.stale) await flush();
+  }
   const [d, { audits }, factors, tariffs] = await Promise.all([
     x.api('GET', `/api/ledger/company/${encodeURIComponent(id)}`), x.api('GET', '/api/audits'), fetch('/ledger-factors.json').then(r => r.json()), fetch('/ledger-tariffs.json').then(r => r.json())]);
   Object.assign(L, {
-    id, solo, holder, factors, tariffs, tryKva: null, cea: d.cea, watch: d.watch, ai: d.ai, audit: d.audit, company: audits.find(a => a.id === id) || {},
-    bills: d.records.ledger_bills?.payload || K.blankBills(), baseline: d.records.ledger_baseline?.payload || K.blankBaseline(), ghg: d.records.ledger_ghg?.payload || K.blankGhg(),
+    id, solo, holder, factors, tariffs, tryKva: null, cea: d.cea, watch: d.watch, audit: d.audit, company: audits.find(a => a.id === id) || {},
+    bills: withBlank(d.records.ledger_bills?.payload, K.blankBills()), baseline: withBlank(d.records.ledger_baseline?.payload, K.blankBaseline()), ghg: withBlank(d.records.ledger_ghg?.payload, K.blankGhg()),
     versions: Object.fromEntries(Object.values(KIND).map(k => [k, d.records[k]?.version || 0])), lastBy: Object.values(d.records).sort((a, b) => b.saved_at - a.saved_at)[0] || null,
-    dirty: new Set(), stale: false, consent: false, error: null, tab: readTab(),
+    dirty: new Set(), stale: false, blocked: false, consent: false, error: null, tab: readTab(),
   });
   const contract = L.company.contract_demand_kva ?? null;
   if (L.bills.cfg.contractDemand === null && contract) L.bills.cfg.contractDemand = contract;
@@ -242,7 +259,21 @@ export async function ledgerCompany(holder, id, helpers, { solo = false } = {}) 
   applyCea(false);
   drawCompany();
 }
-function readTab() { try { return sessionStorage.getItem(LEFT_KEY) || 'overview'; } catch { return 'overview'; } }
+/** A saved part laid over a blank one, so a part saved incomplete (no settings, no rows) still opens. */
+function withBlank(saved, blank) {
+  if (!saved || typeof saved !== 'object') return blank;
+  const out = { ...blank, ...saved };
+  for (const [k, v] of Object.entries(blank)) {
+    if (Array.isArray(v) && !Array.isArray(out[k])) out[k] = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v)) out[k] = out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? { ...v, ...out[k] } : v;
+  }
+  return out;
+}
+function readTab() {
+  let t = 'overview';
+  try { t = sessionStorage.getItem(LEFT_KEY) || 'overview'; } catch { /* private window */ }
+  return TABS.some(([id]) => id === t) ? t : 'overview';
+}
 const setTab = t => { L.tab = t; try { sessionStorage.setItem(LEFT_KEY, t); } catch { /* private window */ } drawCompany(); };
 
 /** The financial year of most of the bills or baseline months, else the audit's. */
@@ -285,23 +316,40 @@ function touch(kind) {
   clearTimeout(L.timer);
   L.timer = setTimeout(flush, 1200);
 }
+const MAX_PART = 240 * 1024; // the server takes up to 256 KB a part
 async function flush() {
-  if (L.saving || L.stale || L.audit.closed) return;
+  if (L.saving || L.stale || L.blocked || L.audit.closed) return;
+  // Taken once: if another company is opened while this saves, its data and versions are not touched.
+  const id = L.id, name = L.company.client_name || L.id, versions = L.versions, dirty = L.dirty;
+  const parts = { [KIND.bills]: L.bills, [KIND.baseline]: L.baseline, [KIND.ghg]: L.ghg };
+  const here = () => L.id === id;
   L.saving = true; status();
   try {
-    for (const kind of [...L.dirty]) {
-      if (kind === KIND.bills) { // Report Studio reads the rate and duty worked out here
+    for (const kind of [...dirty]) {
+      if (kind === KIND.bills && here()) { // Report Studio reads the rate and duty worked out here
         const worked = new Map(calc().bc.rows.map(q => [q.id, q]));
         for (const r of L.bills.rows) { r.tariffEnergyRate = worked.get(r.id)?.tariffERate ?? null; r.dutyWorked = worked.get(r.id)?.duty ?? null; }
       }
-      const payload = kind === KIND.bills ? L.bills : kind === KIND.baseline ? L.baseline : L.ghg;
-      L.dirty.delete(kind);
+      const payload = parts[kind], sent = JSON.stringify(payload);
+      if (sent.length > MAX_PART) {
+        if (here()) { L.blocked = true; L.error = 'Too large to save: a box holds very long text. Shorten it and the page saves again.'; }
+        break;
+      }
+      dirty.delete(kind);
       try {
-        const r = await x.api('PUT', `/api/ledger/company/${encodeURIComponent(L.id)}/${kind}`, { payload, base_version: L.versions[kind] });
-        L.versions[kind] = r.version;
-        L.error = null;
+        const r = await x.api('PUT', `/api/ledger/company/${encodeURIComponent(id)}/${kind}`, { payload, base_version: versions[kind] });
+        versions[kind] = r.version;
+        if (here()) L.error = null;
       } catch (ex) {
-        L.dirty.add(kind);
+        // "Stale" may only mean the save went through and its reply was lost: the server then holds
+        // exactly what was sent, and nothing is wrong.
+        if (ex.code === 'stale') {
+          const d = await x.api('GET', `/api/ledger/company/${encodeURIComponent(id)}`).catch(() => null);
+          const rec = d?.records?.[kind];
+          if (rec && JSON.stringify(rec.payload) === sent) { versions[kind] = rec.version; if (here()) L.error = null; continue; }
+        }
+        dirty.add(kind);
+        if (!here()) { x.toast(`The last changes to ${name} could not be saved: ${ex.message}`); break; }
         if (ex.code === 'stale') L.stale = true;
         L.error = ex.message;
         if (!L.stale) { clearTimeout(L.timer); L.timer = setTimeout(flush, 10000); }
@@ -309,7 +357,7 @@ async function flush() {
       }
     }
   } finally { L.saving = false; status(); }
-  if (L.dirty.size && !L.error) flush();
+  if (here() && L.dirty.size && !L.error) flush();
 }
 window.addEventListener('beforeunload', e => { if (L.dirty.size) e.preventDefault(); });
 window.addEventListener('hashchange', () => { if (L.dirty.size) flush(); });
@@ -317,8 +365,10 @@ window.addEventListener('hashchange', () => { if (L.dirty.size) flush(); });
 function status() {
   const s = L.statusEl; if (!s) return;
   const set = (text, cls) => { s.textContent = text; s.className = `pill ${cls}`; };
+  if (L.reloadEl) L.reloadEl.hidden = !L.stale;
   if (L.audit.closed) set('Finalised, read only', 'soft');
-  else if (L.stale) set('Changed by a team-mate: reload', 'bad');
+  else if (L.stale) set('Changed by a team-mate: reload to see their changes', 'bad');
+  else if (L.blocked) set(L.error, 'bad');
   else if (L.error) set('Not saved yet, trying again', 'warn');
   else if (L.saving || L.dirty.size) set('Saving…', 'soft');
   else set('All saved', 'ok');
@@ -339,26 +389,53 @@ function drawCompany() {
       x.h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:14px;align-items:center' }, x.logoImg(c.logo_file_id, 48), x.h('h1', { class: 'lg-title' }, c.client_name || L.id)),
       x.h('p', { class: 'muted small' }, [c.site_name, L.id, L.audit.fy].filter(Boolean).join(' · '))),
     x.h('div', { class: 'row', style: 'gap:8px' }, L.statusEl,
-      L.stale ? x.h('button', { class: 'btn sm', type: 'button', onclick: () => location.reload() }, 'Reload') : null,
+      (L.reloadEl = x.h('button', { class: 'btn sm', type: 'button', hidden: !L.stale, onclick: () => location.reload() }, 'Reload')),
       L.solo ? null : x.h('button', { class: 'btn ghost sm', type: 'button', onclick: () => window.open(`#/ledger/${encodeURIComponent(L.id)}?solo`, '_blank', 'noopener') }, 'Open in new window', x.icon('external')))),
+    stageBanner(),
     ceaNotice(L.watch, null),
     newer ? x.h('div', { class: 'lg-notice warn noprint' }, x.h('div', {}, x.h('b', {}, `This company uses CEA Version ${g.cea.version}; Version ${L.cea.version} is available`),
       x.h('p', { class: 'small' }, 'Its figures stay as they are until you move it.')),
     x.h('button', { class: 'btn sm', type: 'button', onclick: () => { applyCea(true); touch(KIND.ghg); drawCompany(); } }, `Move to Version ${L.cea.version}`)) : null,
-    x.h('nav', { class: 'lg-tabs noprint', 'aria-label': 'Energy Ledger sections' }, TABS.map(([id, label]) =>
-      x.h('button', { type: 'button', class: id === L.tab ? 'on' : '', 'aria-current': id === L.tab ? 'page' : null, onclick: () => setTab(id) }, label))),
+    x.h('nav', { class: 'lg-tabs noprint', role: 'tablist', 'aria-label': 'Energy Ledger sections' }, TABS.map(([id, label]) =>
+      x.h('button', { type: 'button', role: 'tab', class: id === L.tab ? 'on' : '', 'aria-selected': id === L.tab ? 'true' : 'false', onclick: () => setTab(id) }, label))),
     body));
   status();
 }
 
+// Where the audit stands in its process, with the way back to it.
+// AR's stages (lib/stages.js).
+const STAGE_LABEL = { setup: 'Draft', field: 'In field', processing: 'Processing', review: 'Review', approved: 'Approved', published: 'Published' };
+function stageBanner() {
+  if (L.solo || !L.audit.stage) return null;
+  const { bc, blc } = calc();
+  const verified = L.bills.rows ? L.bills.rows.filter(r => r.verified).length : null;
+  const prodMonths = blc.rows ? blc.rows.filter(r => r.prod != null && r.prod !== '').length : null;
+  const parts = [bc.months ? `bills for ${bc.months} month${bc.months === 1 ? '' : 's'} in` : 'no bills yet',
+    verified != null && bc.months ? `${verified} verified` : null,
+    blc.months && prodMonths != null ? `production entered for ${prodMonths} of ${blc.months} months` : null].filter(Boolean);
+  return x.h('a', { class: 'lg-stage noprint', href: `#/audit/${encodeURIComponent(L.id)}` },
+    x.h('span', { class: 'pill soft' }, STAGE_LABEL[L.audit.stage] || L.audit.stage),
+    x.h('span', { class: 'grow' }, L.audit.stage === 'processing' ? `This audit is waiting on the ledger: ${parts.join(', ')}.` : `Ledger so far: ${parts.join(', ')}.`),
+    x.h('span', { class: 'small' }, 'Back to the audit process →'));
+}
+
 // ---------- small form parts ----------
 const ro = () => L.audit.closed;
+// Figures that cannot be below or above these on any bill: typed outside them, they are not saved.
+const RANGE = { pf: [0, 1], kwh: [0], net: [0], kvah: [0], kvarh: [0], actualMD: [0], billingDemand: [0], contract: [0], contractDemand: [0],
+  todNight: [0], todPeak: [0], touDiscUnits: [0], energyRate: [0, 100], fppaRate: [-50, 100], dutyRate: [0, 100] };
 const nin = (obj, key, kind, attrs = {}) => {
   const i = x.h('input', { class: 'nin', inputmode: 'decimal', value: obj[key] ?? '', disabled: ro(), ...attrs });
   i.addEventListener('input', () => {
     const v = i.value.trim();
-    const parsed = v === '' ? null : num(v);
-    i.classList.toggle('bad', v !== '' && parsed === null);
+    let parsed = v === '' ? null : num(v);
+    const [lo, hi] = RANGE[key] || [];
+    const why = v !== '' && parsed === null ? 'Not a number: type digits only'
+      : parsed !== null && lo !== undefined && parsed < lo ? `Cannot be below ${lo}` : parsed !== null && hi !== undefined && parsed > hi ? `Cannot be above ${hi}` : '';
+    if (why) parsed = null;
+    i.classList.toggle('bad', !!why);
+    i.setAttribute('aria-invalid', why ? 'true' : 'false');
+    i.title = why || attrs.title || '';
     obj[key] = parsed;
     if (attrs.onset) attrs.onset();
     touch(kind);
@@ -366,8 +443,8 @@ const nin = (obj, key, kind, attrs = {}) => {
   return i;
 };
 const tin = (obj, key, kind, attrs = {}) => {
-  const i = x.h('input', { value: obj[key] ?? '', disabled: ro(), ...attrs });
-  i.addEventListener('input', () => { obj[key] = i.value; touch(kind); });
+  const i = x.h('input', { value: obj[key] ?? '', disabled: ro(), maxlength: 300, ...attrs });
+  i.addEventListener('input', () => { obj[key] = i.value.slice(0, 2000); if (L.blocked) { L.blocked = false; L.error = null; } touch(kind); });
   return i;
 };
 const sel = (obj, key, kind, opts, after, attrs = {}) => {
@@ -525,7 +602,7 @@ function tariffCard() {
       edN() > 1 ? x.field('ED rate 2', nin(cfg, 'edRate2', K_), 'As on the bill: .1 or 10') : null,
       edN() > 2 ? x.field('ED rate 3', nin(cfg, 'edRate3', K_)) : null,
       x.field('Night rebate ₹/kWh', nin(cfg, 'nightRebateRate', K_))),
-    other ? x.h('div', { class: 'lg-form', style: 'margin-top:12px' },
+    cfg.supplier === 'OTHER' ? x.h('div', { class: 'lg-form', style: 'margin-top:12px' }, x.h('h3', { class: 'lg-h3 lg-span' }, 'Rates entered by hand'),
       x.field('Supplier name', tin(cfg, 'otherName', K_, { oninput: e => { cfg.discom = e.target.value; } })), x.field('Tariff order, with date', tin(cfg, 'otherOrder', K_)),
       x.field('Minimum billing, share of contract', nin(cfg, 'minBillingPct', K_)),
       x.field('First slab kVA', nin(cfg, 'slabKva', K_)), x.field('First slab ₹/kVA', nin(cfg, 'slab1Rate', K_)),
@@ -578,16 +655,34 @@ function drawBills(w) {
     input.value = ''; // so that choosing the same file again works
     if (files.length) await go(files);
   });
-  const excelBtn = x.h('button', { class: 'btn ghost', type: 'button', disabled: ro(), onclick: () => xl.click() }, 'Bring in Excel');
-  picked(file, files => ingestBills(files, stat));
+  const excelBtn = x.h('button', { class: 'btn ghost sm', type: 'button', disabled: ro(), onclick: () => xl.click() }, 'Bring in Excel');
+  picked(file, files => ingestBills(files));
   picked(xl, files => importExcel(files[0], excelBtn, stat));
-  w.append(card('Add bills', 'Upload PDFs or photographs. Text PDFs are read directly and pictures by OCR, here on the Console. Check each one against the bill, then mark it verified.',
-    x.h('div', { class: 'row', style: 'gap:8px' },
-      x.h('button', { class: 'btn cta', type: 'button', disabled: ro(), onclick: () => file.click() }, 'Upload bills'),
+  const BILL_TYPES = /\.(pdf|jpe?g|png|webp)$/i;
+  const drop = x.h('div', { class: `lg-drop${ro() ? ' off' : ''}`, role: 'button', tabindex: ro() ? -1 : 0, 'aria-disabled': ro() ? 'true' : null,
+    'aria-label': 'Upload bills: choose PDF bills or photographs, or drop them here' },
+    x.h('span', { class: 'lg-drop-icon', 'aria-hidden': 'true' }, x.icon('upload')),
+    x.h('span', { class: 'lg-drop-text' }, x.h('b', {}, 'Upload bills'), x.h('span', {}, 'Drop PDFs or photos here, or click to choose. Many at once: a year of bills reads side by side.')),
+    x.h('span', { class: 'btn cta sm lg-drop-btn', 'aria-hidden': 'true' }, 'Choose files'));
+  if (!ro()) {
+    drop.addEventListener('click', () => file.click());
+    drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+    drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', e => {
+      e.preventDefault(); drop.classList.remove('over');
+      const files = [...(e.dataTransfer?.files || [])].filter(f => BILL_TYPES.test(f.name));
+      if (files.length) ingestBills(files); else x.toast('Drop PDF bills or photographs (JPG, PNG).');
+    });
+  }
+  w.append(card('Add bills', 'Text PDFs are read directly; scans and photos by PaddleOCR, here on the Console, so bills never leave it. Check each bill against its picture, then mark it verified.',
+    reader.el || drop,
+    x.h('div', { class: 'lg-tools' },
       excelBtn,
-      x.h('button', { class: 'btn ghost', type: 'button', disabled: ro(), onclick: addLast12 }, 'Last 12 months'),
-      x.h('button', { class: 'btn ghost', type: 'button', disabled: ro(), onclick: () => { addMonth(); drawCompany(); } }, 'Add a month'),
-      x.h('button', { class: 'btn ghost', type: 'button', onclick: exportExcel }, 'Download Excel'), stat), file, xl));
+      x.h('button', { class: 'btn ghost sm', type: 'button', disabled: ro(), onclick: addLast12 }, 'Last 12 months'),
+      x.h('button', { class: 'btn ghost sm', type: 'button', disabled: ro(), onclick: () => { addMonth(); drawCompany(); } }, 'Add a month'),
+      x.h('button', { class: 'btn ghost sm', type: 'button', onclick: exportExcel }, 'Download Excel'),
+      x.h('button', { class: 'btn danger sm', type: 'button', disabled: ro() || reader.busy, onclick: deleteAll }, 'Delete all bills and data'), stat), file, xl));
 
   w.append(tariffCard());
 
@@ -606,7 +701,8 @@ function billRow(r) {
   const find = C => C.bc.rows.find(q => q.id === r.id);
   const diffEl = live(C => { const q = find(C); return q ? nd(q.diff, 2) : '—'; });
   const consEl = live(C => { const q = find(C); return q ? nd(q.diffCons, 2) : '—'; });
-  const td = (k, wide) => x.h('td', {}, nin(r, k, KIND.bills, { 'aria-label': `${k} ${r.month || ''}`, class: `nin${wide ? ' wide' : ''}${r.src?.[k] ? ' read' : ''}`, title: r.src?.[k] ? `Read by ${r.src[k]}` : null }));
+  const colName = Object.fromEntries(billCols().map(c => [c[0], c[1]]));
+  const td = (k, wide) => x.h('td', {}, nin(r, k, KIND.bills, { 'aria-label': `${colName[k] || k}, ${r.month || 'new month'}`, class: `nin${wide ? ' wide' : ''}${r.src?.[k] ? ' read' : ''}`, title: r.src?.[k] ? `Read by ${r.src[k]}` : null }));
   return x.h('tr', {},
     x.h('td', {}, monthPicker(r)),
     billCols().map(c => td(c[0], c[2])),
@@ -615,7 +711,7 @@ function billRow(r) {
     x.h('td', { class: 'n' }, consEl),
     x.h('td', { class: 'n' }, diffEl),
     x.h('td', { class: 'lg-acts' },
-      x.h('button', { class: `pill ${r.verified ? 'ok' : needsReview(r) ? 'warn' : 'soft'} lg-pillbtn`, type: 'button', onclick: () => reviewBill(r) }, r.verified ? 'Verified' : 'Review'),
+      x.h('button', { class: `pill ${r.verified ? 'ok' : needsReview(r) ? 'warn' : 'soft'} lg-pillbtn`, type: 'button', onclick: () => reviewBill(r, L.bills.rows) }, r.verified ? 'Verified' : 'Review'),
       x.h('button', { class: 'lg-x', type: 'button', disabled: ro(), 'aria-label': `Remove ${r.month || 'this month'}`, onclick: () => { if (confirm(`Remove ${r.month || 'this month'}?`)) { L.bills.rows.splice(L.bills.rows.indexOf(r), 1); touch(KIND.bills); drawCompany(); } } }, '×')));
 }
 function monthPicker(r) {
@@ -647,40 +743,203 @@ function sortBills() {
 
 const digitsOf = v => String(v).replace(/\D/g, '').replace(/^0+/, '');
 /** The bill's consumer number differs from this connection's: the person decides. */
-function askConsumer(name, billNo, have) {
+/**
+ * Empties this company's Energy Ledger: every bill, the baseline and the GHG inputs. The connection and
+ * tariff settings may be kept. Each part is saved as a new version, so the earlier ones stay on the
+ * server and can be brought back; the pictures of the bills stay in the audit's files.
+ */
+function deleteAll() {
+  const name = L.company.client_name || L.id;
+  const bills = L.bills.rows.length, months = L.baseline.months.length;
+  const keep = x.h('input', { type: 'checkbox' }); keep.checked = true;
+  const word = x.h('input', { class: 'input', type: 'text', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Type DELETE to confirm' });
+  const go = x.h('button', { class: 'btn danger', type: 'button', disabled: true }, 'Delete everything');
+  const close = () => { dlg.close(); dlg.remove(); };
+  word.addEventListener('input', () => { go.disabled = word.value.trim() !== 'DELETE'; });
+  go.addEventListener('click', async () => {
+    const cfg = keep.checked ? L.bills.cfg : null;
+    L.bills = K.blankBills(); if (cfg) L.bills.cfg = cfg;
+    L.baseline = K.blankBaseline();
+    L.ghg = K.blankGhg();
+    close();
+    applyCea(false);
+    for (const k of Object.values(KIND)) touch(k);
+    clearTimeout(L.timer); await flush();
+    drawCompany();
+    x.toast(L.error ? `Emptied here, but not saved yet: ${L.error}` : `The Energy Ledger of ${name} is now empty.`);
+  });
+  const dlg = x.h('dialog', { class: 'pick lg-dlg', 'aria-label': 'Delete all bills and data' }, x.h('div', { class: 'body lg-del' },
+    x.h('h2', {}, 'Delete all bills and data?'),
+    x.h('p', {}, `This empties the Energy Ledger of ${name}: ${bills} month${bills === 1 ? '' : 's'} of bills with every figure, the baseline${months ? ` (${months} month${months === 1 ? '' : 's'})` : ''} and the GHG inputs. Everyone on the audit sees it empty.`),
+    x.h('label', { class: 'small lg-check' }, keep, ' Keep the connection and tariff settings (supplier, tariff, consumer no., contract demand, duty rates)'),
+    x.h('p', { class: 'small muted' }, 'The pictures of the bills stay in the audit’s files. Earlier versions are kept on the server, so an administrator can bring the data back if this was a mistake.'),
+    x.field('Type DELETE to confirm', word),
+    x.h('div', { class: 'foot' },
+      x.h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Cancel'), go)));
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+  word.focus();
+}
+function askConsumers(list, have) {
   return new Promise(done => {
     const finish = how => { dlg.close(); dlg.remove(); done(how); };
-    const dlg = x.h('dialog', { class: 'pick lg-dlg' }, x.h('div', { class: 'body' },
-      x.h('h2', {}, 'A different consumer number'),
-      x.h('p', {}, `${name} shows consumer no. ${billNo}. This company's connection is ${have}.`),
-      x.h('p', { class: 'small muted' }, 'It may be another connection of the same company, a misread number, or a bill from somewhere else.'),
+    const one = list.length === 1;
+    const dlg = x.h('dialog', { class: 'pick lg-dlg' }, x.h('div', { class: 'body lg-del' },
+      x.h('h2', {}, one ? 'A different consumer number' : `${list.length} bills show a different consumer number`),
+      x.h('p', {}, `This company's connection is ${have}. ${one ? 'This bill shows another number:' : 'These bills show other numbers:'}`),
+      x.h('ul', { class: 'small' }, ...list.map(b => x.h('li', {}, `${b.name}: ${b.fields.consumerNo}`))),
+      x.h('p', { class: 'small muted' }, 'It may be another connection of the same company, a misread number, or a bill from somewhere else. Your answer goes for all of them.'),
       x.h('div', { class: 'foot' },
-        x.h('button', { class: 'btn ghost', type: 'button', onclick: () => finish('another') }, 'Leave it out, add another bill'),
-        x.h('button', { class: 'btn cta', type: 'button', onclick: () => finish('continue') }, 'Continue with this bill'))));
-    dlg.addEventListener('cancel', e => { e.preventDefault(); finish('another'); }); // Esc leaves the bill out
+        x.h('button', { class: 'btn ghost', type: 'button', onclick: () => finish('leave') }, one ? 'Leave it out' : 'Leave them all out'),
+        x.h('button', { class: 'btn cta', type: 'button', onclick: () => finish('keep') }, one ? 'Add it to this company' : 'Add them all to this company'))));
+    dlg.addEventListener('cancel', e => { e.preventDefault(); finish('leave'); });
     document.body.append(dlg);
     dlg.showModal();
   });
 }
-async function ingestBills(files, stat) {
-  const { readBills } = await import('./ledger-ocr.js');
+// ---------- the bill reader's panel ----------
+// While bills are read: a glowing orb, how many are done of how many, the time left, and a line per
+// file. It lives outside the tab's redraws (the tab is drawn again whenever a figure changes), so it
+// keeps its place, and a person may leave the tab and come back to it.
+const READ_STATE = {
+  waiting: ['Waiting', 'soft'], opening: ['Opening', 'soft'], reading: ['Reading', 'live'], done: ['Read', 'ok'],
+  few: ['Few figures: type them', 'warn'], notbill: ['Not a bill', 'soft'], failed: ['Could not read', 'bad'], stopped: ['Stopped', 'soft'],
+};
+const mins = ms => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`; };
+const reader = {
+  el: null, ctl: null, t0: 0, last: null,
+  get busy() { return !!this.ctl; },
+  start(files) {
+    this.ctl = new AbortController(); this.t0 = Date.now(); this.last = null;
+    this.title = x.h('b', { class: 'lg-rd-title' }, `Reading ${files.length} bill file${files.length === 1 ? '' : 's'}`);
+    this.sub = x.h('span', { class: 'lg-rd-sub' }, 'Starting the readers…');
+    this.fill = x.h('i');
+    this.bar = x.h('div', { class: 'lg-rd-bar', role: 'progressbar', 'aria-label': 'Bills read', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': 0 }, this.fill);
+    this.list = x.h('ul', { class: 'lg-rd-list' });
+    this.stop = x.h('button', { class: 'btn sm lg-rd-stop', type: 'button', onclick: () => { this.stop.disabled = true; this.sub.textContent = 'Stopping…'; this.ctl?.abort(); } }, 'Stop');
+    this.orb = x.h('div', { class: 'lg-orb', 'aria-hidden': 'true' }, x.h('i'), x.h('i'), x.h('i'));
+    this.foot = x.h('div', { class: 'lg-rd-foot' }, this.stop);
+    this.el = x.h('section', { class: 'lg-reader', 'aria-label': 'Reading bills' },
+      this.orb, x.h('div', { class: 'lg-rd-main' }, x.h('div', { class: 'lg-rd-head', role: 'status', 'aria-live': 'polite' }, this.title, this.sub), this.bar, this.list, this.foot));
+    this.timer = setInterval(() => this.last && this.update(this.last), 1000); // the time left counts down
+    return this.ctl.signal;
+  },
+  update(p) {
+    this.last = p;
+    const files = p.files, n = files.length;
+    const pages = files.reduce((s, f) => s + Math.max(f.pages, 1), 0), done = files.reduce((s, f) => s + Math.min(f.done, Math.max(f.pages, 1)), 0);
+    const finished = files.filter(f => !['waiting', 'opening', 'reading'].includes(f.state)).length;
+    const share = pages ? done / pages : 0, spent = Date.now() - this.t0;
+    this.title.textContent = finished === n ? `Read ${n} bill file${n === 1 ? '' : 's'}` : `Reading bill ${Math.min(finished + 1, n)} of ${n}`;
+    const left = done && share < 1 ? spent / share - spent : null;
+    this.sub.textContent = done
+      ? `${done} of ${pages} page${pages === 1 ? '' : 's'} read · ${p.lanes} reader${p.lanes === 1 ? '' : 's'} side by side${left !== null ? ` · about ${mins(left)} left` : ''}`
+      : `Starting ${p.lanes} reader${p.lanes === 1 ? '' : 's'} side by side${spent > 4000 ? ' (the first time on this computer they download about 55 MB)' : ''}…`;
+    // The bar creeps while a page is being read, so it never looks stuck between two pages.
+    const creep = Math.min(0.9, (spent % 30000) / 30000) / Math.max(pages, 1) * files.filter(f => f.state === 'reading').length;
+    const pc = Math.round(Math.min(0.99, share + (share < 1 ? creep : 0)) * 100);
+    this.fill.style.width = `${pc}%`; this.bar.setAttribute('aria-valuenow', pc);
+    this.list.replaceChildren(...files.map(f => {
+      const [word, tone] = READ_STATE[f.state] || READ_STATE.waiting;
+      const detail = f.state === 'reading' ? (f.pages > 1 ? `page ${Math.min(f.done + 1, f.pages)} of ${f.pages}` : '') : f.state === 'done' || f.state === 'few' ? `${f.found} main figure${f.found === 1 ? '' : 's'}` : f.state === 'failed' ? f.note : '';
+      return x.h('li', { class: `lg-rd-file ${tone}` }, x.h('span', { class: 'lg-rd-dot', 'aria-hidden': 'true' }), x.h('span', { class: 'lg-rd-name', title: f.name }, f.name),
+        x.h('span', { class: 'lg-rd-state' }, word, detail ? x.h('span', { class: 'lg-rd-detail' }, ` · ${detail}`) : null));
+    }));
+  },
+  saving(n) { clearInterval(this.timer); this.title.textContent = `Saving ${n} bill${n === 1 ? '' : 's'}`; this.sub.textContent = 'Putting each bill in its month and keeping its picture…'; this.stop.hidden = true; },
+  waitingOn(name) { this.title.textContent = 'Waiting for your answer'; this.sub.textContent = `${name} ${/^\d+ bills$/.test(name) ? 'show' : 'shows'} another consumer number.`; },
+  /** The reading is over: the orb rests, and what to do next is offered. */
+  finish({ added, need, left, failed, stopped, onType, onCheck, same }) {
+    clearInterval(this.timer); this.ctl = null;
+    this.el.classList.add('done');
+    this.fill.style.width = '100%';
+    const spent = Date.now() - this.t0;
+    this.title.textContent = stopped ? `Stopped: ${added} bill${added === 1 ? '' : 's'} read` : `${added} bill${added === 1 ? '' : 's'} read in ${mins(spent)}`;
+    this.sub.textContent = [need.length ? `${need.length} need${need.length === 1 ? 's' : ''} figures typed in from the bill` : added ? 'Every bill gave its main figures. Check each against its picture, then mark it verified' : '',
+      left.length ? `Left out: ${left.join(', ')}` : '', failed.length ? `Could not read: ${failed.join(', ')}` : ''].filter(Boolean).join('. ');
+    if (same) this.sub.after(x.h('span', { class: `lg-rd-same ${same.ok ? 'ok' : 'warn'}` }, same.text));
+    const close = () => { this.el.remove(); this.el = null; if (L.tab === 'bills') drawCompany(); };
+    this.foot.replaceChildren(...[
+      need.length ? x.h('button', { class: 'btn cta sm', type: 'button', onclick: () => { close(); onType(); } }, `Type the missing figures (${need.length})`) : null,
+      added ? x.h('button', { class: `btn ${need.length ? 'ghost' : 'cta'} sm`, type: 'button', onclick: () => { close(); onCheck(); } }, 'Check the bills side by side') : null,
+      x.h('button', { class: 'btn ghost sm', type: 'button', onclick: close }, 'Close'),
+    ].filter(Boolean));
+  },
+  fail(msg) {
+    clearInterval(this.timer); this.ctl = null;
+    this.el?.classList.add('done', 'bad');
+    if (this.title) { this.title.textContent = 'The bills could not be read'; this.sub.textContent = msg; }
+    this.foot?.replaceChildren(x.h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { this.el.remove(); this.el = null; if (L.tab === 'bills') drawCompany(); } }, 'Close'));
+  },
+};
+
+/**
+ * Are all the bills just read of this one connection? Each bill's consumer number against the company's,
+ * and no month given by two files. Returns { ok, text } for the reader's panel.
+ */
+function sameCheck(rows, seenMonths, before) {
+  const have = digitsOf(String(L.bills.cfg.consumerNo ?? ''));
+  const unread = rows.filter(r => !r.billNo).length;
+  const differ = rows.filter(r => r.billNo && have && digitsOf(r.billNo) !== have);
+  const twice = Object.entries(seenMonths).filter(([m, names]) => m && names.length > 1);
+  const parts = [];
+  if (differ.length) parts.push(`${differ.length} bill${differ.length === 1 ? '' : 's'} (${differ.map(r => r.month).join(', ')}) show${differ.length === 1 ? 's' : ''} another consumer number`);
+  if (twice.length) parts.push(`${twice.map(([m, n]) => `${m} came in ${n.length} files`).join('; ')}: the figures were joined, check them`);
+  const had = [...new Set(rows.map(r => r.month))].filter(m => before.has(m));
+  if (had.length) parts.push(`${had.join(', ')} already had a bill: only its empty boxes were filled`);
+  if (unread) parts.push(`${unread} bill${unread === 1 ? '' : 's'} had no consumer number read: check ${unread === 1 ? 'it' : 'them'} on the picture`);
+  if (!parts.length) return { ok: true, text: `✓ All ${rows.length} bill${rows.length === 1 ? ' is' : 's are'} of the same connection, consumer no. ${L.bills.cfg.consumerNo}, one bill per month.` };
+  return { ok: false, text: `Same connection? ${parts.join('. ')}.` };
+}
+/** The figures a bill needs before its month means anything: without them it is typed in by hand. */
+const MAIN_FIGURES = ['kwh', 'net', 'pf', 'actualMD', 'energyRate', 'fppaRate', 'contract', 'billingDemand'];
+const mainFound = r => MAIN_FIGURES.filter(k => num(r[k]) !== null || (k === 'contract' && num(L.bills.cfg.contractDemand) !== null)).length;
+const needsTyping = r => num(r.kwh) === null || num(r.net) === null || mainFound(r) < 5;
+async function ingestBills(chosen) {
+  if (reader.busy) { x.toast('Bills are being read. Add more when these are done.'); return; }
+  // The same file chosen twice (or under two names) is read once.
+  const files = [], copies = [], seen = new Map();
+  for (const f of chosen) {
+    const sha = await crypto.subtle.digest('SHA-256', await f.arrayBuffer()).then(h => [...new Uint8Array(h)].join(',')).catch(() => f.name + f.size);
+    if (seen.has(sha)) copies.push(`${f.name} (the same file as ${seen.get(sha)})`); else { seen.set(sha, f.name); files.push(f); }
+  }
+  if (!files.length) return;
+  const signal = reader.start(files);
+  const company = L.id; // the bills belong to this company, whatever is opened meanwhile
+  const gone = () => L.id !== company;
+  const before = new Set(L.bills.rows.filter(r => num(r.kwh) !== null || num(r.net) !== null).map(r => r.month));
+  if (L.tab === 'bills') drawCompany(); // the drop zone becomes the reader
   try {
-    const bills = await readBills(files, t => { stat.textContent = t; });
-    let added = 0, unread = 0, unsaved = 0;
-    const left = [];
-    let another = false;
+    const { readBills } = await loadOcr();
+    const bills = await readBills(files, { progress: p => reader.update(p), signal });
+    if (gone()) throw new Error('stopped');
+
+    // Bills of another consumer number: one question for all of them, not one per bill.
+    // With no number saved yet, the one most of these bills show is the company's.
+    const known = digitsOf(String(L.bills.cfg.consumerNo ?? ''));
+    if (known.length >= 4) for (const b of bills) {
+      if (String(b.fields.consumerNo ?? '').trim()) continue;
+      const words = b.words?.tokens?.map(t => t.t) || String(b.text || '').split(/\s+/);
+      if (words.some(w => digitsOf(w) === known)) b.fields.consumerNo = L.bills.cfg.consumerNo;
+    }
+    const numbers = bills.map(b => String(b.fields.consumerNo ?? '').trim()).filter(Boolean);
+    const most = numbers.sort((a, b) => numbers.filter(n => digitsOf(n) === digitsOf(b)).length - numbers.filter(n => digitsOf(n) === digitsOf(a)).length)[0] || '';
+    const have = String(L.bills.cfg.consumerNo ?? '').trim() || most;
+    const others = have ? bills.filter(b => { const n = String(b.fields.consumerNo ?? '').trim(); return n && digitsOf(n) !== digitsOf(have); }) : [];
+    let leaveOut = new Set();
+    if (others.length) {
+      reader.waitingOn(others.length === 1 ? others[0].name : `${others.length} bills`);
+      if (await askConsumers(others, have) === 'leave') leaveOut = new Set(others);
+    }
+    if (gone()) throw new Error('stopped');
+    reader.saving(bills.length - leaveOut.size);
+    const rows = [], left = [], saves = [], seenMonths = {};
     for (const b of bills) {
-      // A bill of another consumer does not join this connection without a person's say.
       const billNo = String(b.fields.consumerNo ?? '').trim();
       delete b.fields.consumerNo;
-      if (billNo) {
-        const have = String(L.bills.cfg.consumerNo ?? '').trim();
-        if (!have) L.bills.cfg.consumerNo = billNo;
-        else if (digitsOf(have) !== digitsOf(billNo)) {
-          const go = await askConsumer(b.name, billNo, have);
-          if (go === 'another') { another = true; left.push(b.name); continue; }
-        }
-      }
+      if (leaveOut.has(b)) { left.push(b.name); continue; }
+      if (billNo && !String(L.bills.cfg.consumerNo ?? '').trim()) L.bills.cfg.consumerNo = billNo;
       const parsed = parseMonth(b.fields.month);
       const month = parsed ? monthLabel(parsed.y, parsed.m) : null;
       let row = month && L.bills.rows.find(r => r.month === month);
@@ -701,25 +960,46 @@ async function ingestBills(files, stat) {
         }
         if (num(row[k]) === null) { row[k] = v; (row.src ||= {})[k] = b.sources[k]; }
       }
+      // Figures read but impossible (a power factor of 14) are kept aside, to show beside the empty box.
+      for (const [k, v] of Object.entries(b.doubt || {})) if (num(row[k]) === null) (row.doubt ||= {})[k] = v;
       row.verified = false;
-      if (Object.keys(b.fields).length < 3) unread++;
-      stat.textContent = `Saving the picture of ${row.month}…`;
-      row.scan = await saveScan(b.img.dataUrl, row.month, b.name).catch(() => { unsaved++; return row.scan || null; });
-      added++;
+      row.billNo = billNo || null; // as read from this bill: shown in the check beside the picture
+      (seenMonths[row.month] ||= []).push(b.name);
+      rows.push(row);
+      saves.push([row, b]);
     }
+    // The pictures go up three at a time: a year of bills is a few megabytes.
+    let unsaved = 0;
+    const queue = saves.slice();
+    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+      for (let job = queue.shift(); job; job = queue.shift()) {
+        const [row, b] = job;
+        // A picture that did not upload keeps the bill's old one.
+        row.scan = await saveScan(b.img.dataUrl, row.month, b.name).catch(() => { unsaved++; return row.scan || null; });
+      }
+    }));
     touch(KIND.bills);
+    const need = rows.filter(needsTyping);
+    const done = bills.files || [];
+    reader.finish({
+      added: rows.length, need, stopped: signal.aborted, same: sameCheck(rows, seenMonths, before),
+      left: [...left.map(n => `${n} (another consumer's)`), ...copies, ...(bills.skipped || [])],
+      failed: done.filter(f => f.state === 'failed').map(f => f.name),
+      onType: () => reviewBill(need[0], need), onCheck: () => reviewBill(rows[0], rows),
+    });
     drawCompany();
-    if (left.length) x.toast(`Left out as another consumer's: ${left.join(', ')}.`);
-    if (another) document.querySelector('input[type=file][accept^="application/pdf"]')?.click();
-    x.toast(`${added} bill${added === 1 ? '' : 's'} read${unread ? `; ${unread} with few figures found` : ''}. Check each against the bill.${bills.skipped?.length ? ` Left out as not a bill: ${bills.skipped.join(', ')}.` : ''}${unsaved ? ` ${unsaved} picture${unsaved === 1 ? '' : 's'} could not be saved.` : ''}`);
-  } catch (ex) { stat.textContent = ''; x.toast(ex.message); }
+    if (unsaved) x.toast(`${unsaved} picture${unsaved === 1 ? '' : 's'} of the bills could not be saved.`);
+    // Straight on to checking: every bill beside its picture, the ones with gaps first.
+    const order = [...need, ...rows.filter(r => !need.includes(r))].filter((r, i, a) => a.indexOf(r) === i);
+    if (order.length && !signal.aborted) reviewBill(order[0], order);
+  } catch (ex) { reader.fail(gone() ? 'Another company was opened while these bills were read, so they were not added anywhere. Open the right company and upload them again.' : ex.message); }
 }
 async function saveScan(dataUrl, month, name) {
   // Decoded here: this page's security policy does not let fetch() read a data: address.
   const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), c => c.charCodeAt(0)).buffer;
   const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
   const id = crypto.randomUUID();
-  const r = await x.api('POST', '/api/files', { id, audit_id: L.id, app: 'ledger', kind: 'scan', equipment_tag: month, caption: `Electricity bill ${month}`,
+  const r = await x.api('POST', '/api/files', { id, audit_id: L.id, app: 'bills', kind: 'scan', equipment_tag: month, caption: `Electricity bill ${month}`,
     mime: 'image/jpeg', size: bytes.byteLength, sha256: sha, name: `bill-${month}.jpg`, taken_at: Date.now() });
   if (r.file.status === 'ready') return r.file.id;
   const up = await fetch(`/api/files/${id}/content?offset=0`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-ARES': '1', 'Content-Type': 'application/octet-stream' }, body: bytes });
@@ -727,43 +1007,92 @@ async function saveScan(dataUrl, month, name) {
   return id;
 }
 
-const REVIEW_FIELDS = [
-  ['kwh', 'Units consumed, kWh'], ['net', 'Bill amount, ₹'], ['pf', 'Power factor'], ['actualMD', 'Actual maximum demand, kVA'], ['energyRate', 'Energy rate, ₹/kWh'],
-  ['fppaRate', 'FPPA rate, ₹/kWh'], ['fppasVar', 'Variable FPPAS, ₹'], ['fppasPct', 'Variable FPPAS, %'], ['todNight', 'Night units'], ['todPeak', 'TOU units'], ['touDiscUnits', 'TOU discount units'], ['touDiscount', 'TOU discount, ₹'],
-  ['contract', 'Contract demand this month, kVA'], ['kvarh', 'Reactive energy, kVARh'],
-  ['edKwh1', 'ED line 1 kWh'], ['edCharge1', 'ED line 1 charges ₹'], ['edAmt1', 'ED line 1 amount ₹'], ['edKwh2', 'ED line 2 kWh'], ['edCharge2', 'ED line 2 charges ₹'], ['edAmt2', 'ED line 2 amount ₹'], ['edKwh3', 'ED line 3 kWh'], ['edCharge3', 'ED line 3 charges ₹'], ['edAmt3', 'ED line 3 amount ₹'],
-  ['billingDemand', 'Billing demand as billed, kVA'], ['totConsBilled', 'Total consumption charge as billed, ₹'], ['edExempt', 'ED exempted amount, ₹'], ['energyCharge', 'Energy charge as billed, ₹'], ['demandCharge', 'Demand charge as billed, ₹'], ['fuelSurcharge', 'Fuel surcharge as billed, ₹'], ['duty', 'Electricity duty as billed, ₹'], ['kvah', 'kVAh'],
+/* The figures of one bill, side by side with its picture. The main figures come first, and the ones
+   the reader could not find are marked, so typing them in from the picture is quick. */
+const REVIEW_MAIN = [
+  ['kwh', 'Units consumed, kWh'], ['net', 'Bill amount, ₹'], ['pf', 'Power factor'], ['actualMD', 'Actual maximum demand, kVA'],
+  ['billingDemand', 'Billing demand as billed, kVA'], ['contract', 'Contract demand this month, kVA'], ['energyRate', 'Energy rate, ₹/kWh'], ['fppaRate', 'FPPA rate, ₹/kWh'],
+  ['todNight', 'Night units'], ['todPeak', 'TOU units'], ['touDiscUnits', 'TOU discount units'], ['touDiscount', 'TOU discount, ₹'],
 ];
-function reviewBill(r) {
+const REVIEW_MORE = [
+  ['totConsBilled', 'Total consumption charge as billed, ₹'], ['energyCharge', 'Energy charge as billed, ₹'], ['demandCharge', 'Demand charge as billed, ₹'], ['fuelSurcharge', 'Fuel surcharge as billed, ₹'],
+  ['duty', 'Electricity duty as billed, ₹'], ['edExempt', 'ED exempted amount, ₹'], ['fppasVar', 'Variable FPPAS, ₹'], ['fppasPct', 'Variable FPPAS, %'], ['kvah', 'kVAh'], ['kvarh', 'Reactive energy, kVARh'],
+  ['edKwh1', 'ED line 1 kWh'], ['edCharge1', 'ED line 1 charges ₹'], ['edAmt1', 'ED line 1 amount ₹'], ['edKwh2', 'ED line 2 kWh'], ['edCharge2', 'ED line 2 charges ₹'], ['edAmt2', 'ED line 2 amount ₹'],
+  ['edKwh3', 'ED line 3 kWh'], ['edCharge3', 'ED line 3 charges ₹'], ['edAmt3', 'ED line 3 amount ₹'],
+];
+const REQUIRED = new Set(['kwh', 'net', 'pf', 'actualMD', 'billingDemand']);
+const readBy = s => `Read by ${s === 'derived' ? 'working it out' : s === 'pdf' ? 'the PDF text' : 'OCR'}`;
+/** The picture of the bill, to zoom and pan beside the figures. */
+function scanView(r) {
+  if (!r.scan) return x.h('div', { class: 'lg-scanview empty' }, x.h('p', {}, 'No picture of this bill. Type the figures from the paper bill.'));
+  let zoom = 1;
+  const img = x.h('img', { src: `/api/files/${r.scan}`, alt: `Electricity bill for ${r.month}`, draggable: 'false' });
+  const pane = x.h('div', { class: 'lg-scanpane', tabindex: 0, 'aria-label': 'Picture of the bill. Use the zoom buttons, then scroll to move around it.' }, img);
+  const label = x.h('span', { class: 'lg-zoomv' }, '100%');
+  const set = (z, at) => {
+    const before = { x: pane.scrollLeft, y: pane.scrollTop, w: pane.scrollWidth, h: pane.scrollHeight };
+    zoom = Math.max(1, Math.min(4, z));
+    img.style.width = `${zoom * 100}%`; label.textContent = `${Math.round(zoom * 100)}%`;
+    // keep the point under the pointer (or the middle) where it was
+    const px = at ? at.x : pane.clientWidth / 2, py = at ? at.y : pane.clientHeight / 2;
+    pane.scrollLeft = ((before.x + px) / before.w) * pane.scrollWidth - px;
+    pane.scrollTop = ((before.y + py) / before.h) * pane.scrollHeight - py;
+  };
+  img.addEventListener('click', e => { const b = pane.getBoundingClientRect(); set(zoom > 1 ? 1 : 2.2, { x: e.clientX - b.left, y: e.clientY - b.top }); });
+  const btn = (t, l, fn) => x.h('button', { class: 'btn ghost sm', type: 'button', 'aria-label': l, onclick: fn }, t);
+  return x.h('div', { class: 'lg-scanview' },
+    x.h('div', { class: 'lg-zoom' }, btn('−', 'Zoom out', () => set(zoom - 0.5)), label, btn('+', 'Zoom in', () => set(zoom + 0.5)), btn('Fit', 'Fit the whole bill', () => set(1)),
+      x.h('a', { class: 'lg-link', href: `/api/files/${r.scan}`, target: '_blank', rel: 'noopener' }, 'Open full size')),
+    pane);
+}
+/** One bill side by side with its picture; with a queue, Previous and Next walk through it. */
+function reviewBill(r, queue = null) {
+  if (!r) return;
   const liveBefore = L.live; L.live = [];
-  const inputs = REVIEW_FIELDS.map(([k, t]) => x.field(t, nin(r, k, KIND.bills, { class: `nin${r.src?.[k] ? ' read' : ''}` }), r.src?.[k] ? `Read by ${r.src[k] === 'ai' ? 'AI' : r.src[k] === 'derived' ? 'working it out' : r.src[k] === 'pdf' ? 'the PDF text' : 'OCR'}` : null));
+  const at = queue ? queue.indexOf(r) : -1;
+  const box = ([k, t]) => {
+    const read = r.src?.[k], empty = num(r[k]) === null, doubt = empty ? r.doubt?.[k] : undefined;
+    const want = empty && (REQUIRED.has(k) || doubt !== undefined);
+    const input = nin(r, k, KIND.bills, { class: `nin${read ? ' read' : ''}${want ? ' need' : ''}` });
+    input.addEventListener('input', () => { const miss = num(input.value) === null && (REQUIRED.has(k) || doubt !== undefined); input.classList.toggle('need', miss); });
+    return x.field(t, input, read ? readBy(read) : doubt !== undefined ? `Read as ${doubt}, which cannot be right: type it from the bill` : want ? 'Not read: type it from the bill' : null);
+  };
+  const missing = REVIEW_MAIN.filter(([k]) => REQUIRED.has(k) && num(r[k]) === null).length;
   const stat = x.h('span', { class: 'small muted', role: 'status' });
-  const aiBlock = L.ai.bill_reading && r.scan ? (() => {
-    const box = x.h('input', { type: 'checkbox' }); box.checked = L.consent;
-    const go = x.h('button', { class: 'btn ghost sm', type: 'button', disabled: !L.consent, onclick: async () => {
-      go.disabled = true; stat.textContent = 'Asking the AI reader…';
-      try {
-        const buf = await (await fetch(`/api/files/${r.scan}`)).arrayBuffer();
-        let bin = ''; new Uint8Array(buf).forEach(b => { bin += String.fromCharCode(b); });
-        const res = await x.api('POST', '/api/ai/bill-read', { audit_id: L.id, mime: 'image/jpeg', data: btoa(bin) });
-        let n = 0;
-        for (const [k, v] of Object.entries(res.fields)) if (k !== 'month' && num(r[k]) === null) { r[k] = v; (r.src ||= {})[k] = 'ai'; n++; }
-        touch(KIND.bills); dlg.close(); x.toast(`The AI reader filled ${n} empty field${n === 1 ? '' : 's'}. Check them against the bill.`); reviewBill(r);
-      } catch (ex) { stat.textContent = ex.message; go.disabled = false; }
-    } }, 'Read with AI');
-    box.addEventListener('change', () => { L.consent = box.checked; go.disabled = !box.checked; });
-    return x.h('div', { class: 'lg-ai' }, x.h('label', { class: 'small lg-check' }, box, ' The client agreed that this bill may be read by an AI service (Anthropic Claude), outside India.'), go);
-  })() : null;
-  const dlg = x.h('dialog', { class: 'pick lg-dlg wide' }, x.h('div', { class: 'body' },
-    x.h('h2', {}, `Bill for ${r.month}`),
+  let next = null; // the bill to open once this one closes
+  const go = q => { next = q; dlg.close(); };
+  const verifyBtn = x.h('button', { class: 'btn cta', type: 'button', disabled: ro(), onclick: () => {
+    r.verified = !r.verified; touch(KIND.bills);
+    go(r.verified && queue && at < queue.length - 1 ? queue[at + 1] : null);
+  } }, r.verified ? 'Mark not verified' : queue && at < queue.length - 1 ? 'Mark verified, next bill' : 'Mark verified');
+  const dlg = x.h('dialog', { class: 'pick lg-dlg lg-side', 'aria-label': `Bill for ${r.month}` }, x.h('div', { class: 'body' },
+    x.h('div', { class: 'lg-side-head' },
+      x.h('h2', {}, `Bill for ${r.month}`),
+      r.billNo === undefined ? null : !r.billNo ? x.h('span', { class: 'pill warn', title: 'Check the consumer number on the picture' }, 'Consumer no. not read')
+        : digitsOf(r.billNo) === digitsOf(String(L.bills.cfg.consumerNo ?? '')) ? x.h('span', { class: 'pill ok', title: 'The number on this bill is the company’s' }, `Consumer no. ${r.billNo} ✓`)
+        : x.h('span', { class: 'pill bad', title: `The company’s number is ${L.bills.cfg.consumerNo}` }, `Other consumer no. ${r.billNo}`),
+      queue && queue.length > 1 ? x.h('span', { class: 'pill soft' }, `${at + 1} of ${queue.length}`) : null,
+      missing ? x.h('span', { class: 'pill warn' }, `${missing} main figure${missing === 1 ? '' : 's'} to type`) : r.verified ? x.h('span', { class: 'pill ok' }, 'Verified') : null),
     x.h('div', { class: 'lg-review' },
-      r.scan ? x.h('a', { class: 'lg-scan', href: `/api/files/${r.scan}`, target: '_blank', rel: 'noopener' }, x.h('img', { src: `/api/files/${r.scan}`, alt: `Scanned electricity bill for ${r.month}` })) : x.h('p', { class: 'empty' }, 'No picture of this bill.'),
-      x.h('div', {}, x.h('div', { class: 'lg-form two' }, inputs), aiBlock, stat)),
-    x.h('div', { class: 'foot' }, x.h('button', { class: 'btn ghost', type: 'button', onclick: () => dlg.close() }, 'Close'),
-      x.h('button', { class: 'btn cta', type: 'button', disabled: ro(), onclick: () => { r.verified = !r.verified; touch(KIND.bills); dlg.close(); } }, r.verified ? 'Mark not verified' : 'Mark verified'))));
-  dlg.addEventListener('close', () => { dlg.remove(); L.live = liveBefore; refresh(); if (L.tab === 'bills') drawCompany(); });
+      scanView(r),
+      x.h('div', { class: 'lg-figs-side' },
+        x.h('h3', { class: 'lg-h3' }, 'Main figures'),
+        x.h('div', { class: 'lg-form two' }, REVIEW_MAIN.map(box)),
+        x.h('details', { class: 'lg-more', open: REVIEW_MORE.some(([k]) => num(r[k]) === null && r.doubt?.[k] !== undefined) || undefined }, x.h('summary', {}, 'More figures: charges as billed, duty lines, kVAh'), x.h('div', { class: 'lg-form two' }, REVIEW_MORE.map(box))),
+        stat)),
+    x.h('div', { class: 'foot' },
+      x.h('button', { class: 'btn ghost', type: 'button', onclick: () => go(null) }, 'Close'),
+      queue && at > 0 ? x.h('button', { class: 'btn ghost', type: 'button', onclick: () => go(queue[at - 1]) }, 'Previous') : null,
+      queue && at < queue.length - 1 ? x.h('button', { class: 'btn ghost', type: 'button', onclick: () => go(queue[at + 1]) }, 'Next') : null,
+      verifyBtn)));
+  dlg.addEventListener('close', () => {
+    dlg.remove(); L.live = liveBefore; refresh();
+    if (next) reviewBill(next, queue); else if (L.tab === 'bills') drawCompany();
+  });
   document.body.append(dlg);
   dlg.showModal();
+  // straight to the first figure that still needs typing
+  dlg.querySelector('.nin.need')?.focus();
 }
 
 // ---------- the team's bill table, column for column ----------
@@ -997,14 +1326,21 @@ function drawBaseline(w) {
     x.h('button', { class: 'lg-link danger', type: 'button', disabled: ro(), onclick: () => { b.elecSources.splice(b.elecSources.indexOf(s), 1); touch(k); drawCompany(); } }, 'Remove'))))));
 
   const months = b.months;
-  w.append(card('Monthly figures', null, months.length ? scroll(x.h('table', { class: 'lg-t lg-edit' },
+  /* A month with grid units but no bill is flagged: it is usually a test figure or a bill not yet added. */
+  const billed = K.billedMonths(L.bills);
+  const unbilled = months.filter(p => { const key = monthKey(p.y, p.m); return num(b.grid[key]) !== null && !billed.has(key); });
+  const unbilledNote = billed.size && unbilled.length
+    ? x.h('p', { class: 'small lg-hint' }, `No bill for ${unbilled.map(p => monthLabel(p.y, p.m)).join(', ')}, but grid units are typed in. Add the bill, or remove the month with × if the figures are not real.`)
+    : null;
+  w.append(card('Monthly figures', null, unbilledNote, months.length ? scroll(x.h('table', { class: 'lg-t lg-edit' },
     x.h('thead', {}, x.h('tr', {}, x.h('th', {}, 'Month'), x.h('th', {}, `Production ${b.prodUnit}`), x.h('th', {}, 'Grid kWh'), b.elecSources.map(s => x.h('th', {}, `${s.name} kWh`)), b.fuels.map(f => x.h('th', {}, `${f.name || 'Fuel'} ${f.unit}`)), x.h('th', {}, 'Water kL'),
       x.h('th', { class: 'n' }, 'TOE'), x.h('th', { class: 'n' }, 'kWh/unit'), x.h('th', {}))),
     x.h('tbody', {}, months.map(p => {
       const key = monthKey(p.y, p.m);
       const row = C => C.blc.rows.find(r => r.key === key);
       const grid = nin(b.grid, key, k, { 'aria-label': `Grid kWh ${key}`, class: `nin wide${b.gridAuto?.[key] ? ' read' : ''}`, title: b.gridAuto?.[key] ? 'From the bills' : null, onset: () => { if (b.gridAuto) delete b.gridAuto[key]; grid.classList.remove('read'); } });
-      return x.h('tr', {}, x.h('td', {}, monthLabel(p.y, p.m)),
+      const noBill = billed.size && num(b.grid[key]) !== null && !billed.has(key);
+      return x.h('tr', {}, x.h('td', {}, monthLabel(p.y, p.m), noBill ? x.h('span', { class: 'pill warn', style: 'margin-left:6px', title: 'Grid units typed in, but there is no bill for this month' }, 'No bill') : null),
         x.h('td', {}, nin(b.production, key, k, { class: 'nin wide', 'aria-label': `Production ${key}` })), x.h('td', {}, grid),
         b.elecSources.map(s => x.h('td', {}, nin((s.values ||= {}), key, k, { class: 'nin wide' }))),
         b.fuels.map(f => x.h('td', {}, nin((f.values ||= {}), key, k, { class: 'nin wide', 'aria-label': `${f.name} ${key}` }))),
@@ -1081,7 +1417,7 @@ function lineEditor(l) {
 
 // ---------- report ----------
 // Three parts, each with all its tables and graphs: 1 Electricity bills, 2 Energy baseline, 3 GHG
-// emissions. Portrait A4 with the AR name on every page (the @page rules in styles.css); only the
+// emissions. Portrait A4 with the AR Energy Services name on every page (the @page rules in styles.css); only the
 // team's 33-column bill table takes a wide page of its own.
 function printIdentity(company) {
   // The company's name in the page margin. Only a nicety, so a browser without this feature just goes without it.
