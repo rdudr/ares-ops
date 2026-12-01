@@ -575,6 +575,12 @@
   "at": "2026-11-20",
   "note": ""
  },
+ "KU-261117-1540-PQA": {
+  "status": "pr-open",
+  "ar_ref": "ares-power fec6ab5, ares-air edc2241, ares-xmer 7396a99",
+  "at": "2026-12-01",
+  "note": ""
+ },
  "KU-261117-1540-MLA": {
   "status": "ported",
   "ar_ref": "ares-mla 70fc92a",
@@ -1349,6 +1355,24 @@
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
  },
+ "KU-261113-1526-MLA": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "developer notes only, nothing changes in the app"
+ },
+ "KU-261113-1526-ACMP": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "developer notes only, nothing changes in the app"
+ },
+ "KU-261113-1525-PQA": {
+  "status": "ported",
+  "ar_ref": "ares-mla, ares-air, ares-xmer already hold the synced models and shared reader",
+  "at": "2026-12-01",
+  "note": ""
+ },
  "KU-261113-1525-MLA": {
   "status": "ported",
   "ar_ref": "ares-mla 92c027e",
@@ -1613,6 +1637,12 @@
   "at": "2026-11-18",
   "note": "kit replay KISEM MLA 3c4ed6f..oracle (kit files only)"
  },
+ "KU-261104-1548-PQA": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR keeps its own Grid Lens icon"
+ },
  "KU-261104-1548-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares d044986",
@@ -1678,6 +1708,12 @@
   "ar_ref": "ares-ops b09c1fc, a4438b1",
   "at": "2026-11-18",
   "note": ""
+ },
+ "KU-261103-1958-PQA": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR Grid Lens saves the recording to its audit in its own way (lib services/ares.py)"
  },
  "KU-261103-1955-ZERO": {
   "status": "ported",
@@ -1876,6 +1912,12 @@
   "ar_ref": "",
   "at": "2026-11-18",
   "note": "KISEM sign-in"
+ },
+ "KU-261103-0203-PQA": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-01",
+  "note": "AR Grid Lens saves the recording to its audit in its own way (lib services/ares.py)"
  },
  "KU-261103-0203-PMN": {
   "status": "ported",
