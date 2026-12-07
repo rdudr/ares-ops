@@ -184,7 +184,7 @@ export function createServer(db, { filesDir = config.filesDir, reportConnector =
           res.writeHead(404, { 'Content-Type': 'text/plain' });
           return res.end('Not found');
         }
-        return sendJson(res, err.status, { error: err.message, code: err.code });
+        return sendJson(res, err.status, { error: err.message, code: err.code, ...(err.problems ? { problems: err.problems } : {}) });
       }
       console.error(new Date().toISOString(), req.method, url?.pathname, err);
       sendJson(res, 500, { error: 'Something went wrong on the server.' });

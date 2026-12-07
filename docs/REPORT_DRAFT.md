@@ -143,3 +143,36 @@ blocks are in the activity log (`ai.assist_answered`, `ai.assist_insights`, `ai.
 The provider's refusals reach the engineer in plain words, by code: `quota` (used up for the day),
 `quota_minute`, `billing`, `key`, `model`, `unavailable`, `timeout`; this server's own: `cap`, `cap_audit`,
 `slow_down`, `not_allowed`, `no_sheet`, `blocked`, `invalid`.
+
+## AI answers through the connector (experiment, branch `connector-direct`, 2026-12-07)
+
+On the test server the AI works only through the Report Studio connector (`report_studio_ares`); the API
+feature above stays in the code, off unless `AI_ASSIST=on`. Report Studio keeps its questions in the facts
+sheet (`requests`, each with `kind` `ask` or `insights`); the connector's `get_questions` reads them and
+`answer_question` writes the answer here:
+
+`POST /api/audits/:id/ai-suggestions` (AI sign-in only; the audit must not be finished or approved)
+
+```
+{ note?, purpose: 'ask' | 'insights' | 'draft', chapter, answers: [request id, ...], client: 'Claude',
+  items: [ {type:'text', slot, text} | {type:'reco', equipment, title, observation, recommendation, priority}
+         | {type:'chart', series, chart, title, caption} | {type:'insight', chapter, title, text, level} ] }
+```
+
+The checks are those of "Ask AI now" (lib/ai-connector.js, using lib/ai-assist.js and lib/mcp-guard.js):
+figures only as `[[F.id]]` that exist in the audit's latest saved facts sheet, no typed numbers or number
+words, no unit after a reference, nothing that names the company, site, people or their numbers. A broken
+answer gets `422` with `problems` (the AI fixes it and sends again). A good one is saved as an
+`ai_suggestion` record (`source: 'connector'`, the references replaced by Report Studio's own values,
+`answers` = the question ids), the live event `ai` is sent and `ai.connector_answered` is logged.
+
+Settings for a server that connects the AI once and keeps it connected (defaults keep today's behaviour):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AI_SESSION_DAYS` | unset (a week) | how long an AI sign-in lives from its last use (at most 730) |
+| `AI_ACCESS_GATE` | `on` | `off`: an AI sign-in reaches every audit its person may use, without the per-audit "AI access" switch. Production keeps `on` |
+
+The signed-in person sees their AI connections with `GET /api/device/ai-sessions` (`id`, `client`,
+`created_at`, `last_used_at`, `expires_at`) and cuts one off with `POST /api/device/ai-sessions/:id/revoke`.
+A revoked, expired or removed connection makes the connector's next call fail with 401.
