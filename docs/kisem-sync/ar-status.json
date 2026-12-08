@@ -1,4 +1,274 @@
 {
+ "KU-261208-1142-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 69cc85e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1136-PMN-2": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 6da40a4",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1136-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares f241337",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1133-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares cee9de8",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1130-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 67c65b1",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1129-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares b77cdfd",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1126-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares c0d912c",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1123-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares d0807ee",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1118-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 9f87d37",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261202-1151-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 0c89210",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1530-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares b7d2530",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 42eb178",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1523-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 79d92b5",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1241-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 2358e05",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1216-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 4e7cea0",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-ZERO": {
+  "status": "ported",
+  "ar_ref": "ares-cooling 962f6c3",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer 4fd3a19",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 1fe8b7a",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-PUMP": {
+  "status": "ported",
+  "ar_ref": "ares-pump 800989e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-MLA": {
+  "status": "ported",
+  "ar_ref": "ares-mla 7ac8bc5",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-LUX": {
+  "status": "ported",
+  "ar_ref": "ares-light bbc43b6",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-JET": {
+  "status": "ported",
+  "ar_ref": "ares-jet 888485e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-GRID": {
+  "status": "ported",
+  "ar_ref": "ares-brief e388c73",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-DRY": {
+  "status": "ported",
+  "ar_ref": "ares-dryer 984f37f",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-1927-ACMP": {
+  "status": "ported",
+  "ar_ref": "ares-air 19954ef",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-ZERO": {
+  "status": "ported",
+  "ar_ref": "ares-cooling c69458e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer bd71fa7",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 04cf247",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-PUMP": {
+  "status": "ported",
+  "ar_ref": "ares-pump 5f867c9",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares db87343",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-MLA": {
+  "status": "ported",
+  "ar_ref": "ares-mla 81949dd",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-LUX": {
+  "status": "ported",
+  "ar_ref": "ares-light e19e2b7",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-JET": {
+  "status": "ported",
+  "ar_ref": "ares-jet 792393a",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-GRID": {
+  "status": "ported",
+  "ar_ref": "ares-brief cad4bd1",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-DRY": {
+  "status": "ported",
+  "ar_ref": "ares-dryer f7755a4",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0916-ACMP": {
+  "status": "ported",
+  "ar_ref": "ares-air 6d1a291",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0914-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 98b2643",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261123-1320-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 8fb9b0c",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261123-1320-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 6406ded",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261123-1251-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 8701f97",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261123-1103-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer 0c0f840",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261123-1103-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 2efc057",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261122-2325-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 71138a3",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261120-1602-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer 4cb32cb",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261120-1602-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 4452bda",
+  "at": "2026-12-08",
+  "note": ""
+ },
  "KU-261120-1033-SITE": {
   "status": "not-applicable",
   "ar_ref": "",
