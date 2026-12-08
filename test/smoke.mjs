@@ -552,6 +552,20 @@ await step('the Console edits and removes records, phones get the change; finali
     const mv = await admin('POST', `/api/audits/${auditId}/stage`, { to });
     assert.equal(mv.status, 200, `stage ${to}: ${JSON.stringify(mv.data)}`);
   }
+  // Ready for report: apps with records must be marked ready, or the finalise gives a reason.
+  const notReady = await admin('POST', `/api/audits/${auditId}/finalise`, {});
+  assert.equal(notReady.status, 409, JSON.stringify(notReady.data));
+  assert.equal((await admin('POST', `/api/audits/${auditId}/finalise`, { override_reason: 'short' })).status, 409);
+  const rd = await admin('GET', `/api/audits/${auditId}/ready`);
+  assert.equal(rd.status, 200);
+  const pending = Object.entries(rd.data.readiness).filter(([, r]) => r.status !== 'ready' && r.records > 0);
+  assert.ok(pending.length > 0, 'some app has records not yet marked ready');
+  for (const [code] of pending) {
+    const mk = await admin('POST', `/api/audits/${auditId}/ready`, { app: code, ready: true });
+    assert.equal(mk.status, 200, `mark ${code}: ${JSON.stringify(mk.data)}`);
+  }
+  const after = await admin('GET', `/api/audits/${auditId}/ready`);
+  assert.ok(Object.values(after.data.readiness).every(r => r.status === 'ready' || !r.records));
   assert.equal((await admin('POST', `/api/audits/${auditId}/finalise`, {})).status, 200);
   const me = await app('GET', '/api/device/me');
   assert.ok(!me.data.audits.some(a => a.id === auditId)); // gone from the running list

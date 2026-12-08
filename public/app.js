@@ -665,7 +665,30 @@ async function route() {
     await fn(holder);
     if (page === 'overview' && mine('ledger')) loadLedger().then(m => m.overviewNotice(ledgerHelpers())).then(n => { if (n) holder.prepend(n); }).catch(() => {});
   } catch (ex) {
-    if (ex.status !== 401) holder.replaceChildren(h('div', { class: 'err' }, ex.message));
+    if (ex.status !== 401) holder.replaceChildren(pageError(ex));
+  }
+}
+/** A page that did not open: what happened in plain words, and a way to try again without reloading. */
+function pageError(ex) {
+  const net = isLoadFailure(ex);
+  return h('div', { class: 'err', role: 'alert' },
+    h('p', {}, net ? 'This page could not load: the connection dropped for a moment. Your data is safe.' : ex.message),
+    h('button', { class: 'btn', type: 'button', style: 'margin-top:8px', onclick: () => route() }, 'Try again'));
+}
+/** The browser could not fetch a script or module (a network blip, waking from sleep, a deploy in progress). */
+const isLoadFailure = ex => ex instanceof TypeError && /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch/i.test(ex.message || '')
+  || /did not load/i.test(ex?.message || '');
+/**
+ * import() with retries. A failed module import is remembered by the browser for that URL, so the
+ * later tries ask for the same file with a ?r= mark: the server ignores it, the browser treats it as new.
+ */
+async function importRetry(url, tries = 3) {
+  for (let n = 0; ; n++) {
+    try { return await import(n ? `${url}?r=${Date.now()}` : url); }
+    catch (ex) {
+      if (n + 1 >= tries || !isLoadFailure(ex)) throw ex;
+      await new Promise(r => setTimeout(r, n ? 1500 : 600));
+    }
   }
 }
 window.addEventListener('hashchange', route);
@@ -2183,7 +2206,7 @@ async function auditPage(holder, id) {
       h('div', { class: 'a-main' }, h('div', { class: 'sec-h' }, h('span', { class: 'kicker' }, 'Data by app'), h('h2', {}, 'What has been collected')),
         appCards.length ? appCards : waiting.length ? null : h('div', { class: 'aempty' }, h('span', { class: 'ae-t' }, h('b', {}, 'No app has synced data for this audit yet.'),
           h('span', {}, 'Records appear here as soon as an engineer syncs from a field app.'))),
-        waiting, ledgerCard, reportCard, reportDraftCard(a), finalised ? null : connectorCard(a), companyCard_, history),
+        waiting, ledgerCard, reportCard, readinessCard(a, data.readiness || {}, finalised, reload), reportDraftCard(a), finalised ? null : connectorCard(a), companyCard_, history),
       h('aside', { class: 'a-side' }, stillToCollect, teamCard_, pqCard)),
     photoSec));
 }
@@ -2941,6 +2964,8 @@ function editRecord(r, onSaved) {
         payload[k] = n;
       } else if (typeof v === 'boolean') {
         payload[k] = /^(true|yes|1)$/i.test(el.value.trim());
+      } else if (v === null && el.value === '') {
+        payload[k] = null;   // left empty: stays empty (null), not "" which the apps would read as 0
       } else {
         payload[k] = el.value;
       }
@@ -2962,6 +2987,8 @@ function loadOverview() {
     s.onerror = () => { overviewLib = null; reject(new Error('Overview did not load.')); };
     document.head.append(s);
   });
+  const tryN = n => once(n).catch(ex => (n < 2 ? new Promise(r => setTimeout(r, n ? 1500 : 600)).then(() => tryN(n + 1)) : Promise.reject(ex)));
+  if (!overviewLib) overviewLib = tryN(0).catch(ex => { overviewLib = null; throw ex; });
   return overviewLib;
 }
 
@@ -3132,14 +3159,55 @@ async function uploadReport(auditId, file) {
   return id;
 }
 
-function finaliseAudit(a) {
+// ---------- ready for report (lib/ready.js) ----------
+const READY_LABEL = { ready: 'Ready', changed: 'Changed after ready', in_progress: 'In progress' };
+const READY_PILL = { ready: 'ok', changed: 'warn', in_progress: 'soft' };
+function readyLine(r) {
+  if (r.status === 'in_progress') return `${r.records} record${r.records === 1 ? '' : 's'}, not marked ready yet`;
+  const d = r.drift, bits = d ? [d.changed && `${d.changed} saved again`, d.added && `${d.added} added`, d.removed && `${d.removed} removed`].filter(Boolean) : [];
+  return [`Marked ready by ${r.ready_by_name || '—'} ${ago(r.ready_at)}`, bits.length ? `since then: ${bits.join(', ')}` : null, r.note].filter(Boolean).join(' · ');
+}
+
+/** Each app's part of the audit: ready for the report, changed after it was marked ready, or still in progress. */
+function readinessCard(a, readiness, finalised, reload) {
+  const rows = Object.entries(readiness).sort((x, y) => x[1].name.localeCompare(y[1].name));
+  if (!rows.length) return null;
+  const ok = rows.filter(([, r]) => r.status === 'ready').length;
+  const mark = async (app, ready) => {
+    if (!ready && !confirm('Take back "ready for report" for this app? Report Studio then follows its live data again.')) return;
+    try { await api('POST', `/api/audits/${encodeURIComponent(a.id)}/ready`, { app, ready }); toast(ready ? 'Marked ready for report' : 'No longer marked ready'); reload(); }
+    catch (ex) { toast(ex.message); }
+  };
+  return h('section', { class: 'acard' },
+    h('div', { class: 'ac-head' }, h('span', { class: 'ac-ic', 'aria-hidden': 'true' }, icon('tick')),
+      h('span', { class: 'ac-nm' }, h('h3', {}, 'Ready for report'), h('span', {}, 'Which apps have marked their part final')),
+      h('span', { class: `pill ${ok === rows.length ? 'ok' : 'warn'}` }, `${ok} of ${rows.length} ready`)),
+    h('p', { class: 'sub' }, 'The engineer marks each app ready from the app when its part is final. Report Studio can then build the report from exactly that copy, and Finalise needs every app here to be ready.'),
+    h('div', { class: 'ilist' }, rows.map(([code, r]) => h('div', { class: 'it' },
+      h('div', { class: 'main-t' }, h('b', {}, r.name), h('span', {}, readyLine(r))),
+      h('div', { class: 'trail' },
+        h('span', { class: `pill ${READY_PILL[r.status] || 'soft'}` }, READY_LABEL[r.status] || r.status), ' ',
+        finalised ? null : r.status === 'ready'
+          ? h('button', { type: 'button', class: 'btn ghost sm', onclick: e => { e.currentTarget.disabled = true; mark(code, false); } }, 'Take back')
+          : h('button', { type: 'button', class: 'btn ghost sm', onclick: e => { e.currentTarget.disabled = true; mark(code, true); } }, r.status === 'changed' ? 'Mark ready again' : 'Mark ready'))))));
+}
+
+async function finaliseAudit(a) {
+  const readiness = await api('GET', `/api/audits/${encodeURIComponent(a.id)}/ready`).then(r => r.readiness).catch(() => ({}));
+  const missing = Object.values(readiness).filter(r => r.status !== 'ready' && r.records > 0);
   openDialog(`Finalise ${a.client_name || a.title}`, f => {
     f.append(h('p', {}, 'Use this once the report is made. The audit then leaves the running lists in the Console and the field apps, and its data is kept as it is (it can be reopened if a correction is needed).'),
+      missing.length ? h('div', { class: 'note', style: 'margin-top:12px' },
+        h('b', {}, 'Not ready for report: '), missing.map(r => `${r.name} (${READY_LABEL[r.status].toLowerCase()})`).join(', '), '. ',
+        'Mark them ready from the apps or the audit page first. To finalise anyway, say why; the reason is kept in the activity log.') : null,
+      missing.length ? h('div', { style: 'margin-top:12px' }, field('Reason to finalise anyway', h('textarea', { name: 'reason', rows: 2, required: true, minlength: 8, maxlength: 300 }), 'At least 8 characters')) : null,
       h('div', { style: 'margin-top:12px' }, field('Final report (PDF, optional)', h('input', { type: 'file', name: 'report', accept: 'application/pdf' }), 'Kept with the audit and included in its ZIP download')));
   }, async f => {
+    const reason = f.elements.reason ? f.elements.reason.value.trim() : '';
+    if (missing.length && reason.length < 8) throw new Error('Give a reason of at least 8 characters, or mark the apps ready first.');
     const file = f.elements.report.files[0];
     const reportId = file ? await uploadReport(a.id, file) : null;
-    await api('POST', `/api/audits/${encodeURIComponent(a.id)}/finalise`, { report_file_id: reportId });
+    await api('POST', `/api/audits/${encodeURIComponent(a.id)}/finalise`, { report_file_id: reportId, override_reason: reason || undefined });
     toast('Audit finalised');
     route();
   }, { submitLabel: 'Finalise audit' });

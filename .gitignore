@@ -3,7 +3,14 @@ data/
 *.db
 *.db-*
 .env
+<<<<<<< AR
 .env.*
 
 node_modules/
 .claude/
+=======
+assets/
+private/
+__pycache__/
+*.pyc
+>>>>>>> KISEM
