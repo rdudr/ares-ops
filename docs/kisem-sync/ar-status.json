@@ -1,4 +1,10 @@
 {
+ "KU-261208-1638-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 72b525f",
+  "at": "2026-12-08",
+  "note": ""
+ },
  "KU-261208-1636-CON": {
   "status": "not-applicable",
   "ar_ref": "",
@@ -8,6 +14,24 @@
  "KU-261208-1142-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 69cc85e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1140-DL": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261208-1140-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 03f95e8",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261208-1138-BLW": {
+  "status": "ported",
+  "ar_ref": "ares-fan a05fe9c",
   "at": "2026-12-08",
   "note": ""
  },
@@ -53,15 +77,99 @@
   "at": "2026-12-08",
   "note": ""
  },
+ "KU-261208-1118-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer 3710a4d",
+  "at": "2026-12-08",
+  "note": ""
+ },
  "KU-261208-1118-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 9f87d37",
   "at": "2026-12-08",
   "note": ""
  },
+ "KU-261208-1118-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 72b525f",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261207-2203-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1640-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1638-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1634-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1632-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1631-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1627-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261207-1625-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261202-1759-CON": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM-only: sample company, team and docs"
+ },
  "KU-261202-1151-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 0c89210",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1935-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 38e38d9",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1935-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own audit page; in AR approval is the Approved stage (report-review answers from it)"
+ },
+ "KU-261201-1622-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 72b525f",
   "at": "2026-12-08",
   "note": ""
  },
@@ -71,9 +179,75 @@
   "at": "2026-12-08",
   "note": ""
  },
+ "KU-261201-1524-ZERO": {
+  "status": "ported",
+  "ar_ref": "ares-cooling e86930e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer 7e13649",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 2074278",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-PUMP": {
+  "status": "ported",
+  "ar_ref": "ares-pump 872abc4",
+  "at": "2026-12-08",
+  "note": ""
+ },
  "KU-261201-1524-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 42eb178",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-MLA": {
+  "status": "ported",
+  "ar_ref": "ares-mla 8e1dde7",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-LUX": {
+  "status": "ported",
+  "ar_ref": "ares-light 8a7e3bf",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-JET": {
+  "status": "ported",
+  "ar_ref": "ares-jet 86bf6ab",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-INV": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261201-1524-GRID": {
+  "status": "ported",
+  "ar_ref": "ares-brief 68d50eb",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-DRY": {
+  "status": "ported",
+  "ar_ref": "ares-dryer 09dc5a8",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1524-ACMP": {
+  "status": "ported",
+  "ar_ref": "ares-air 6632240",
   "at": "2026-12-08",
   "note": ""
  },
@@ -83,9 +257,87 @@
   "at": "2026-12-08",
   "note": ""
  },
+ "KU-261201-1307-PQA": {
+  "status": "ported",
+  "ar_ref": "ares-power 533934f",
+  "at": "2026-12-08",
+  "note": ""
+ },
  "KU-261201-1241-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 2358e05",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261201-1241-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 958fd4a",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1227-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261129-1217-ZERO": {
+  "status": "ported",
+  "ar_ref": "ares-cooling b5d9a4d",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-XMER": {
+  "status": "ported",
+  "ar_ref": "ares-xmer 839b335",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 62cd60a",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-PUMP": {
+  "status": "ported",
+  "ar_ref": "ares-pump f347529",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-MLA": {
+  "status": "ported",
+  "ar_ref": "ares-mla 4e9a1e8",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-LUX": {
+  "status": "ported",
+  "ar_ref": "ares-light fda3e11",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-JET": {
+  "status": "ported",
+  "ar_ref": "ares-jet 63b4bc1",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-INV": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261129-1217-GRID": {
+  "status": "ported",
+  "ar_ref": "ares-brief f2ec72a",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1217-DRY": {
+  "status": "ported",
+  "ar_ref": "ares-dryer 173eb8d",
   "at": "2026-12-08",
   "note": ""
  },
@@ -94,6 +346,96 @@
   "ar_ref": "report_studio_ares 4e7cea0",
   "at": "2026-12-08",
   "note": ""
+ },
+ "KU-261129-1216-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 958fd4a",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1216-ACMP": {
+  "status": "ported",
+  "ar_ref": "ares-air 9ea36a8",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1057-THX": {
+  "status": "ported",
+  "ar_ref": "ares-boiler 88ce190",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1057-MLA": {
+  "status": "ported",
+  "ar_ref": "ares-mla 08ac27e",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261129-1057-GRID": {
+  "status": "ported",
+  "ar_ref": "ares-brief ce1a31f",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261125-2026-ZERO": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-XMER": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-THX": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-PUMP": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-MLA": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-LUX": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-INV": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261125-2026-GRID": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-DRY": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
+ },
+ "KU-261125-2026-ACMP": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR keeps its own report look (AR names, letterhead and design win)"
  },
  "KU-261125-1927-ZERO": {
   "status": "ported",
@@ -137,6 +479,12 @@
   "at": "2026-12-08",
   "note": ""
  },
+ "KU-261125-1927-INV": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
  "KU-261125-1927-GRID": {
   "status": "ported",
   "ar_ref": "ares-brief e388c73",
@@ -152,6 +500,12 @@
  "KU-261125-1927-ACMP": {
   "status": "ported",
   "ar_ref": "ares-air 19954ef",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261124-0917-PQA": {
+  "status": "ported",
+  "ar_ref": "ares-power 5b0c081",
   "at": "2026-12-08",
   "note": ""
  },
@@ -202,6 +556,12 @@
   "ar_ref": "ares-jet 792393a",
   "at": "2026-12-08",
   "note": ""
+ },
+ "KU-261124-0916-INV": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
  },
  "KU-261124-0916-GRID": {
   "status": "ported",
@@ -275,11 +635,41 @@
   "at": "2026-12-08",
   "note": ""
  },
+ "KU-261120-1602-PQA": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR's Grid Lens has no pq-sync tool; the reader reaches the apps directly; AR's sign-in has no example names"
+ },
  "KU-261120-1602-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 4452bda",
   "at": "2026-12-08",
   "note": ""
+ },
+ "KU-261120-1602-ACMP": {
+  "status": "ported",
+  "ar_ref": "ares-air 9a1f079",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261120-1144-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261120-1143-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
+ "KU-261120-1135-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
  },
  "KU-261120-1033-SITE": {
   "status": "not-applicable",
@@ -425,6 +815,12 @@
   "at": "2026-11-20",
   "note": ""
  },
+ "KU-261119-1405-PQA": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR's Grid Lens has no pq-sync tool; the reader reaches the apps directly; AR's sign-in has no example names"
+ },
  "KU-261119-1405-PMN": {
   "status": "pr-open",
   "ar_ref": "report_studio_ares report-studio-web dabaa42",
@@ -521,6 +917,12 @@
   "at": "2026-11-20",
   "note": ""
  },
+ "KU-261118-1515-PQA": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR's Grid Lens has no pq-sync tool; the reader reaches the apps directly; AR's sign-in has no example names"
+ },
  "KU-261118-1515-PMN": {
   "status": "pr-open",
   "ar_ref": "report_studio_ares report-studio-web dabaa42",
@@ -561,6 +963,12 @@
   "status": "ported",
   "ar_ref": "ares-dryer 6785044",
   "at": "2026-11-20",
+  "note": ""
+ },
+ "KU-261118-1515-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 958fd4a",
+  "at": "2026-12-08",
   "note": ""
  },
  "KU-261118-1515-ACMP": {
@@ -1877,6 +2285,12 @@
   "at": "2026-12-01",
   "note": "AR keeps its own Console design and layout (decided 1 Dec)"
  },
+ "KU-261104-1721-CON": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR has no hard delete of a company"
+ },
  "KU-261104-1710-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares d044986",
@@ -2075,6 +2489,12 @@
   "at": "2026-11-18",
   "note": ""
  },
+ "KU-261103-1828-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "Demo company and AI report connector stay out: real-client AI access is demo-only in AR"
+ },
  "KU-261103-1727-CON": {
   "status": "skipped",
   "ar_ref": "",
@@ -2183,6 +2603,12 @@
   "at": "2026-11-18",
   "note": "in the KISEM code Air Findings was ported from (port-app.mjs)"
  },
+ "KU-261103-0243-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "Demo company and AI report connector stay out: real-client AI access is demo-only in AR"
+ },
  "KU-261103-0243-ACMP": {
   "status": "ported",
   "ar_ref": "ares-air ccf6cf2",
@@ -2194,6 +2620,12 @@
   "ar_ref": "report_studio_ares d044986",
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
+ },
+ "KU-261103-0214-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "Demo company and AI report connector stay out: real-client AI access is demo-only in AR"
  },
  "KU-261103-0203-PQA-2": {
   "status": "not-applicable",
@@ -2212,6 +2644,12 @@
   "ar_ref": "report_studio_ares d044986",
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
+ },
+ "KU-261103-0159-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR still serves /field and /pqa from the Console server; its own backups"
  },
  "KU-261103-0140-ZERO": {
   "status": "ported",
@@ -2278,6 +2716,12 @@
   "ar_ref": "report_studio_ares d044986",
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
+ },
+ "KU-261103-0139-CON": {
+  "status": "skipped",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "Demo company and AI report connector stay out: real-client AI access is demo-only in AR"
  },
  "KU-261102-2135-LUX": {
   "status": "ported",
@@ -2524,6 +2968,12 @@
   "ar_ref": "report_studio_ares d044986",
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
+ },
+ "KU-261102-1620-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 17c53f0",
+  "at": "2026-12-08",
+  "note": ""
  },
  "KU-261102-1605-CON": {
   "status": "not-applicable",
@@ -3077,6 +3527,12 @@
   "at": "2026-11-18",
   "note": "in the KISEM code Motor Pulse was ported from (port-app.mjs)"
  },
+ "KU-261030-1844-CON": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "KISEM-only: sample company, team and docs"
+ },
  "KU-261030-1834-CON": {
   "status": "skipped",
   "ar_ref": "",
@@ -3138,6 +3594,12 @@
   "note": "eassiitgn.page"
  },
  "KU-261030-1251-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 17c53f0",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261030-1248-CON": {
   "status": "ported",
   "ar_ref": "ares-ops 17c53f0",
   "at": "2026-12-08",
