@@ -95,7 +95,7 @@ export function createServer(db, { filesDir = config.filesDir, reportConnector =
     '/logo.png': ['logo.png', 'image/png'],
     '/hero.jpg': ['hero.jpg', 'image/jpeg'],
     // Each app's own logo (public/icons/<app code>.png), for cards, the menu and dialogs.
-    ...Object.fromEntries(['survey', 'motor', 'heat', 'textile', 'air', 'pump', 'cool', 'xmer', 'light', 'dryer', 'power', 'report', 'bills', 'ledger']
+    ...Object.fromEntries(['survey', 'motor', 'heat', 'textile', 'air', 'pump', 'cool', 'xmer', 'light', 'dryer', 'blower', 'power', 'report', 'bills', 'ledger']
       .map(c => [`/icons/${c}.png`, [`icons/${c}.png`, 'image/png']])),
   };
 

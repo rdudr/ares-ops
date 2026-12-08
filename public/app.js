@@ -283,6 +283,7 @@ const ICONS = {
   'app-bills': ['M7 3h10v18l-3-2-2 2-2-2-3 2z', 'M10 8h4M10 12h4'],
   'app-xmer': ['M4 7v10M8 7v10', 'M4 12h4', 'M16 7v10M20 7v10', 'M16 12h4', 'M8 12h8'],
   'app-light': ['M9 18h6M10 21h4', 'M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z'],
+  'app-blower': ['M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M12 10c-1-4 0-7 3-7s2 4-1 6', 'M14 12c4-1 7 0 7 3s-4 2-6-1', 'M12 14c1 4 0 7-3 7s-2-4 1-6', 'M10 12c-4 1-7 0-7-3s4-2 6 1'],
   'app-dryer': ['M5 3h14v18H5z', 'M12 17a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z', 'M8 6h.01M11 6h.01'],
   'app-report': ['M7 3h7l4 4v14H7z', 'M14 3v4h4', 'M10 12h5M10 16h5'],
   'app-solar': ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5'],
@@ -1189,7 +1190,7 @@ function editMyCard() {
 // AR Energy Services: one company, run by its owner (the main Super Admin). Each person gets the
 // apps and audits they work on; Admins manage only the Engineers of their own apps (lib/scope.js).
 // Short app names for chips in tables; any other app shows its full name.
-const APP_SHORT = { motor: 'Motor', heat: 'Boiler', textile: 'Dye', pump: 'Hydro', cool: 'Cool', xmer: 'Trafo', light: 'Lux', dryer: 'Dryer', power: 'Grid', bills: 'GST', report: 'Report' };
+const APP_SHORT = { motor: 'Motor', heat: 'Boiler', textile: 'Dye', pump: 'Hydro', cool: 'Cool', xmer: 'Trafo', light: 'Lux', dryer: 'Dryer', blower: 'Fan', power: 'Grid', bills: 'GST', report: 'Report' };
 const appShort = code => APP_SHORT[code] || appName(code);
 const appSym = code => icon(ICONS[`app-${code}`] ? `app-${code}` : 'apps');
 const firstName = name => name.split(/\s+/)[0];
@@ -2758,7 +2759,7 @@ async function releases() {
 const fmtSize = n => `${(n / 1e6).toFixed(1)} MB`;
 
 // The app's own logo (public/icons/<code>.png); a published release's icon otherwise; a phone at last.
-const ICON_CODES = new Set(['survey', 'motor', 'heat', 'textile', 'air', 'pump', 'cool', 'xmer', 'light', 'dryer', 'power', 'report', 'audit', 'ledger']);
+const ICON_CODES = new Set(['survey', 'motor', 'heat', 'textile', 'air', 'pump', 'cool', 'xmer', 'light', 'dryer', 'blower', 'power', 'report', 'audit', 'ledger']);
 function appIcon(rel, size = 44, code = null) {
   const src = code && ICON_CODES.has(code) ? `/icons/${code}.png` : rel?.icon ? `/apps/${rel.icon}` : null;
   return src
