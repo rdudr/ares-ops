@@ -9,6 +9,8 @@ import { checkCea, latestOnPage } from '../lib/cea.js';
 import vm from 'node:vm';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { openDb, tx } from '../lib/db.js';
 import { createDemoAudit } from '../lib/demo.js';
 import { createDemoLedger } from '../lib/demo-ledger.js';
@@ -22,6 +24,15 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 let passed = 0;
 const step = async (name, fn) => { await fn(); passed++; console.log(`  ok  ${name}`); };
+
+// The browser scripts must parse: one stray quote in public/app.js left the sign-in page on "Loading…".
+await step('browser scripts parse', () => {
+  const pub = fileURLToPath(new URL('../public/', import.meta.url));
+  for (const f of fs.readdirSync(pub).filter(n => n.endsWith('.js'))) {
+    try { execFileSync(process.execPath, ['--check', path.join(pub, f)], { stdio: 'pipe' }); }
+    catch (e) { throw new Error(`public/${f} does not parse:\n${e.stderr}`); }
+  }
+});
 
 // Console client: keeps the session cookie, sends the same-origin header.
 function consoleClient() {
