@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './lib/db.js';
 import { HttpError, createRouter, securityHeaders, sendJson, readJson, parseCookies } from './lib/http.js';
-import { loadSession, isManager, WEB_MAX_MS } from './lib/auth.js';
+import { loadSession, isManager, WEB_MAX_MS, auditAccess, CLOSED_AUDIT } from './lib/auth.js';
+import { registerReportHoldRoutes } from './lib/report-hold.js';
 import { registerConsoleRoutes } from './lib/routes-console.js';
 import { registerDeviceRoutes } from './lib/routes-device.js';
 import { registerDataRoutes, tidyUploads } from './lib/routes-data.js';
@@ -66,6 +67,7 @@ export function createServer(db, { filesDir = config.filesDir, reportConnector =
   registerDataRoutes(router, { filesDir });
   registerRecordRoutes(router, { filesDir });
   registerReportRoutes(router, { connector: reportConnector });
+  registerReportHoldRoutes(router, { auditAccess, CLOSED_AUDIT });
   registerLedgerRoutes(router);
   migrateCea(db);
   registerBillingRoutes(router, { consoleCookie: COOKIE, secureCookies: config.secureCookies, billingHost: config.billingHost, consoleUrl: config.consoleUrl });
@@ -194,7 +196,7 @@ export function createServer(db, { filesDir = config.filesDir, reportConnector =
           res.writeHead(404, { 'Content-Type': 'text/plain' });
           return res.end('Not found');
         }
-        return sendJson(res, err.status, { error: err.message, code: err.code });
+        return sendJson(res, err.status, { ...(err.extra || {}), error: err.message, code: err.code });
       }
       console.error(new Date().toISOString(), req.method, url?.pathname, err);
       sendJson(res, 500, { error: 'Something went wrong on the server.' });

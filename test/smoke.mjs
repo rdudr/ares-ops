@@ -1521,6 +1521,25 @@ await step('KISEM review: no move into Processing while field tasks are open, un
   assert.ok(db.prepare("SELECT 1 FROM audit_stage_log WHERE audit_id = ? AND note = 'Plant sends the rest by e-mail'").get(au));
 });
 
+await step('Report Studio: one person edits a report at a time; Mark data complete holds the apps data', async () => {
+  const au = (await admin('POST', '/api/audits', { client_name: 'Lock Test Works', site_name: 'Unit 1', sector: 'TX', title: 'Detailed energy audit',
+    fy: 'FY2025-26', district: 'Surat', state: 'Gujarat' })).data.id;
+  const pm1 = appClient((await appLogin('axita', ADMIN_PW, 'report')).data.token);
+  const other = await fetch(base + '/api/device/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login_id: 'axita', password: ADMIN_PW, app: 'report', device_id: 'laptop-2' }) }).then(r => r.json());
+  const pm2 = appClient(other.token);   // the same person in another browser counts as someone else
+  assert.equal((await pm1('POST', `/api/device/report-lock/${au}`)).status, 200);
+  const busy = await pm2('POST', `/api/device/report-lock/${au}`);
+  assert.equal(busy.status, 409); assert.equal(busy.data.code, 'report_locked'); assert.ok(busy.data.holder);
+  assert.equal((await pm2('POST', `/api/device/data-complete/${au}`, { complete: true })).data.code, 'not_lock_holder');
+  assert.equal((await pm1('POST', `/api/device/data-complete/${au}`, { complete: true })).status, 200);
+  assert.ok(db.prepare('SELECT data_held_at FROM audits WHERE id = ?').get(au).data_held_at);
+  assert.equal((await pm1('POST', `/api/device/data-complete/${au}`, { complete: false })).status, 200);
+  assert.equal(db.prepare('SELECT data_held_at FROM audits WHERE id = ?').get(au).data_held_at, null);
+  assert.equal((await pm1('DELETE', `/api/device/report-lock/${au}`)).status, 200);
+  assert.equal((await pm2('POST', `/api/device/report-lock/${au}`)).status, 200);
+});
+
 server.close();
 fs.rmSync(filesDir, { recursive: true, force: true });
 console.log(`\n${passed} checks passed`);
