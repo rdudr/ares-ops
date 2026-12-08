@@ -1538,6 +1538,10 @@ await step('Report Studio: one person edits a report at a time; Mark data comple
   assert.equal(db.prepare('SELECT data_held_at FROM audits WHERE id = ?').get(au).data_held_at, null);
   assert.equal((await pm1('DELETE', `/api/device/report-lock/${au}`)).status, 200);
   assert.equal((await pm2('POST', `/api/device/report-lock/${au}`)).status, 200);
+  // Approval as Report Studio reads it: from the audit's stage.
+  assert.deepEqual((await pm1('GET', `/api/audits/${au}/report-review`)).data.reviews, []);
+  db.prepare("UPDATE audits SET stage = 'approved' WHERE id = ?").run(au);
+  assert.equal((await pm1('GET', `/api/audits/${au}/report-review`)).data.reviews[0].status, 'approved');
 });
 
 server.close();
