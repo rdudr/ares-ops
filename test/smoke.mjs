@@ -410,6 +410,17 @@ await step('company and plant details are kept once and every app reads them, lo
   assert.equal(p.msme_no, 'UDYAM-GJ-22-0001234');
   assert.equal(p.work_type_name, 'Detailed energy audit');
   assert.equal((await air('GET', '/api/device/audit-profile?audit_id=AU-9999-0001')).status, 404);
+  // "Use this Grid Lens recording" in Trafo Check: the saved bundle without its chart pictures, this audit only.
+  db.prepare(`INSERT INTO records (id, audit_id, app, user_id, updated_by, device_id, kind, tag, taken_at, saved_at, synced_at, version, payload)
+    VALUES ('pq-test-rec1', ?, 'power', (SELECT id FROM users LIMIT 1), (SELECT id FROM users LIMIT 1), 'test', 'pq_recording', 'REC-1', 1, 1, 1, 1, ?)`)
+    .run(auditId, JSON.stringify({ schema: 'postman-pq/v1', bundle: { recording_id: 'REC-1', health: { overall: 91.6 }, charts: [{ image: 'data:' }] } }));
+  const pb = await air('GET', `/api/device/pq-bundle?audit_id=${auditId}&record_id=pq-test-rec1`);
+  assert.equal(pb.status, 200);
+  assert.equal(pb.data.bundle.recording_id, 'REC-1');
+  assert.equal(pb.data.bundle.health.overall, 91.6);
+  assert.equal(pb.data.bundle.charts, undefined);
+  assert.equal((await air('GET', `/api/device/pq-bundle?audit_id=${auditId}&record_id=nope`)).status, 404);
+  assert.equal((await air('GET', '/api/device/pq-bundle?audit_id=AU-9999-0001&record_id=pq-test-rec1')).status, 404);
   // The logo, uploaded from one app, is shown by another app and listed with the audit.
   const pump = appClient((await appLogin('fl.one', p1.pw, 'pump')).data.token);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
