@@ -421,6 +421,20 @@ await step('company and plant details are kept once and every app reads them, lo
   assert.equal(pb.data.bundle.charts, undefined);
   assert.equal((await air('GET', `/api/device/pq-bundle?audit_id=${auditId}&record_id=nope`)).status, 404);
   assert.equal((await air('GET', '/api/device/pq-bundle?audit_id=AU-9999-0001&record_id=pq-test-rec1')).status, 404);
+  // Trafo Check <-> Grid Lens: the transformers list and which recording was sent for which transformer.
+  const ins = db.prepare(`INSERT INTO records (id, audit_id, app, user_id, updated_by, device_id, kind, tag, taken_at, saved_at, synced_at, version, payload)
+    VALUES (?, ?, ?, (SELECT id FROM users LIMIT 1), (SELECT id FROM users LIMIT 1), 'test', ?, ?, 1, 1, 1, 1, ?)`);
+  ins.run('xm-test-1', auditId, 'xmer', 'transformer', 'TR-1', JSON.stringify({ location: 'Main yard', ratingKva: '1000' }));
+  ins.run('xm-test-2', auditId, 'xmer', 'transformer', 'TR-2', JSON.stringify({ _deleted: true }));
+  ins.run('pq-test-rec2', auditId, 'power', 'pq_recording', 'REC-2', JSON.stringify({ bundle: { recording_id: 'REC-2', xmer_id: 'xm-test-1', xmer_tag: 'TR-1', health: { overall: 77.4 } } }));
+  const tr = (await air('GET', `/api/device/transformers?audit_id=${auditId}`)).data.transformers;
+  assert.deepEqual(tr, [{ id: 'xm-test-1', tag: 'TR-1', location: 'Main yard', rating_kva: 1000 }]);
+  const links = (await air('GET', `/api/device/pq-links?audit_id=${auditId}`)).data.links;
+  assert.equal(links.length, 1);
+  assert.equal(links[0].xmer_id, 'xm-test-1');
+  assert.equal(links[0].score, 77);
+  assert.equal((await air('GET', '/api/device/transformers?audit_id=AU-9999-0001')).status, 404);
+  assert.equal((await air('GET', '/api/device/pq-links?audit_id=AU-9999-0001')).status, 404);
   // The logo, uploaded from one app, is shown by another app and listed with the audit.
   const pump = appClient((await appLogin('fl.one', p1.pw, 'pump')).data.token);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
