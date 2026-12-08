@@ -178,6 +178,8 @@ svg.ic{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke
 .page > *{min-width:0}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:20px 30px}
 .head > div:first-child{display:flex;flex-direction:column;gap:12px;max-width:760px}
+/* An app page's header: its icon beside the title, not stacked and centred above it. */
+.head > .row:first-child{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:18px}
 .head h1{font-size:clamp(36px, 4.4vw, 52px);line-height:1.08}
 .head p,.head .muted{color:var(--label-2);font-size:17px}
 .ptitle{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:20px 30px}
@@ -1195,6 +1197,8 @@ form.shake{animation:shake .4s ease}
 .tw-t .late{color:var(--red);font-weight:700;display:inline}
 
 button.ah-zip{background:none;cursor:pointer}
+.ah-zip.ah-rs{background:#fff;color:var(--deep);border-color:#fff}
+.ah-zip.ah-rs:hover{background:rgba(255,255,255,.88);color:var(--deep)}
 .pq-open{border:0;cursor:pointer}
 .cr-n select.cr-role{align-self:flex-start}
 

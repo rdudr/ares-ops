@@ -2051,6 +2051,8 @@ async function auditPage(holder, id) {
         h('h1', {}, `${a.title}, `, h('em', {}, a.client_name || a.site_name || '')),
         h('p', {}, [a.site_name, sector, a.fy, a.created_at && `started ${fmtDay(a.created_at)}`].filter(Boolean).join(' · '))),
       h('div', { class: 'ah-acts' },
+        // The report is the reason most people open an audit: its way in sits at the top, not only in the card below.
+        finalised ? null : h('button', { type: 'button', class: 'ah-zip ah-rs', onclick: () => openTool('report', a.id) }, 'Open in Report Studio', icon('external')),
         finalised ? null : h('button', { type: 'button', class: 'ah-zip', onclick: () => editAuditDetails({ ...a }) }, 'Edit details'),
         aiAccessButton(a, finalised, reload),
         h('a', { class: 'ah-zip', href: `/api/audits/${enc}/export.zip` }, icon('download'), 'Download all (ZIP)'),
