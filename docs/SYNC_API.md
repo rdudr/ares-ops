@@ -5,7 +5,7 @@ way. The idea: **the phone never waits for the network and nobody merges files b
 into a local queue and are pushed to the cloud automatically when online; the same call brings back
 what the rest of the team has added.
 
-All requests and responses are JSON. App codes: `survey`, `textile`, `air`, `pump`, `cool`, `xmer`, `light`, `dryer`,
+All requests and responses are JSON. App codes: `survey`, `textile`, `air`, `pump`, `cool`, `xmer`, `light`, `dryer`, `blower`,
 `heat`, `power`, `bills`, `solar`, `report`.
 
 ## 1. Sign in

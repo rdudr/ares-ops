@@ -22,7 +22,7 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 LOG=/var/log/ares-ci.log
 WORK=/var/lib/ares-ci
 CALLER="${SUDO_USER:-root}"
-FIELD_APPS="brief jet pump air boiler cooling mla xmer light dryer"
+FIELD_APPS="brief jet pump air boiler cooling mla xmer light dryer fan"
 MAX_BYTES=$((300 * 1024 * 1024))
 
 die() { echo "!! $*" >&2; log "refused: $*"; exit "${2:-2}"; }
