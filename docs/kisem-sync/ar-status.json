@@ -1,4 +1,10 @@
 {
+ "KU-261208-1636-CON": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-08",
+  "note": "AR has no plant tour in the Console, so the broken tour text never came across"
+ },
  "KU-261208-1142-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 69cc85e",
@@ -254,6 +260,12 @@
  "KU-261122-2325-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares 71138a3",
+  "at": "2026-12-08",
+  "note": ""
+ },
+ "KU-261122-1047-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops a838492",
   "at": "2026-12-08",
   "note": ""
  },
@@ -2081,6 +2093,12 @@
   "at": "2026-11-18",
   "note": "Report Studio copied from PostMan-KISEM oracle, 16 Nov"
  },
+ "KU-261103-1714-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 17c53f0",
+  "at": "2026-12-08",
+  "note": ""
+ },
  "KU-261103-1105-PMN": {
   "status": "ported",
   "ar_ref": "report_studio_ares d044986",
@@ -3118,6 +3136,12 @@
   "ar_ref": "",
   "at": "2026-11-18",
   "note": "eassiitgn.page"
+ },
+ "KU-261030-1251-CON": {
+  "status": "ported",
+  "ar_ref": "ares-ops 17c53f0",
+  "at": "2026-12-08",
+  "note": ""
  },
  "KU-261030-1246-CON": {
   "status": "skipped",
