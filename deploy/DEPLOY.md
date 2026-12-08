@@ -7,11 +7,11 @@ one Linux server (Oracle Cloud Free Tier or any VPS) under two addresses:
 |---|---|
 | `arenergyservices.in`, `www.` | Public website (Hostinger, unchanged) |
 | `ops.arenergyservices.in` | ARES Console for Super Admins and Head Members |
-| `api.arenergyservices.in` | Sync API used by the field apps (`/api/`), and a preview of the Console from the `design-change` branch |
+| `api.arenergyservices.in` | Sync API used by the field apps (`/api/`); the same Console as `ops.` |
 
-Both names reach the same Node process and database. Only the Console pages differ: on `api.` they
-are static files in `/opt/ares-design`, published from the `design-change` branch (see *Console
-preview* below). `/api/`, `/apps/`, `/field/` and `/pqa/` behave the same on both names.
+Both names reach the same Node process and database and serve the same thing. `/api/`, `/apps/`,
+`/field/` and `/pqa/` behave the same on both names. (Until 2026-12-08 `api.` showed a preview of the
+`design-change` branch from `/opt/ares-design`; that branch is merged into `main` and the preview is retired.)
 
 ## 1. Create the server (Oracle Cloud Free Tier)
 
@@ -75,7 +75,6 @@ Every part on the server has its own pipeline, run on a push to `main`:
 |---|---|---|---|
 | `Deploy ARES` (`.github/workflows/deploy.yml`) | ares-ops | Console, sync API, Caddyfile, cron jobs | `bash deploy/deploy.sh` |
 | (by hand) `bash deploy/site.sh` in the website repo | AR-Enterprise-website-design | The public site arenergyservices.in, files in `/var/www/ar-site` (Caddy block here) | `bash deploy/site.sh` |
-| `Deploy Console preview` (`.github/workflows/deploy-design.yml`) | ares-ops, on a push to `design-change` that changes `public/` | Console pages of that branch to `/opt/ares-design` (api.arenergyservices.in); no restart, no data | `bash deploy/deploy-design.sh` |
 | (by hand) `bash deploy/billing.sh` | ares-ops | GST Billing (installs a service, so never from CI) | |
 | `Web app` (`.github/workflows/field-web.yml`, from the AR app kit) | each field app repo | that app at `/field/<app>/` | `bash deploy/field-web.sh <app>` |
 | `Android APK` (`.github/workflows/android-apk.yml`, from the AR app kit) | each field app repo | signed APK to the download page | `node scripts/android-apk.mjs` |
@@ -117,15 +116,6 @@ Secrets in every repo that deploys (Settings → Secrets and variables → Actio
 To pause automatic deploys, disable the workflow in the repo's Actions tab. Manual deploys with the
 scripts keep working (they go through the same installer with your own login). To revoke a key, remove
 its line from `~ares-ci/.ssh/authorized_keys`.
-
-### Console preview (api.arenergyservices.in)
-
-The redesign is built on the `design-change` branch. Each push publishes that branch's `public/`
-folder to `/opt/ares-design`, which Caddy serves at `https://api.arenergyservices.in` with the same
-security headers as the Node server. Its pages call the same `/api/` as the Console on `ops.`, so a
-change made in the preview is a real change. The sign-in is separate (the cookie belongs to each
-name). Server changes (`lib/`, `server.js`) on the branch do **not** reach the preview: they go live
-only when merged into `main`.
 
 ## Report Studio connector (mcp.arenergyservices.in)
 

@@ -15,7 +15,6 @@ if [ -z "${GITHUB_ACTIONS:-}" ] && [ "${ALLOW_ANY_BRANCH:-}" != "1" ]; then
   git fetch -q origin main
   if [ "$(git rev-parse --abbrev-ref HEAD)" != main ] || [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ] || [ -n "$(git status --porcelain)" ]; then
     echo "!! refusing to deploy: use a clean checkout of main, level with origin/main."
-    echo "   To try a branch, use deploy/deploy-design.sh (Console pages only, on api.arenergyservices.in)."
     echo "   For an emergency: ALLOW_ANY_BRANCH=1 bash deploy/deploy.sh"
     exit 1
   fi

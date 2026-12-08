@@ -20,8 +20,6 @@ on:
       - 'deploy/billing.sh'
       - 'deploy/gst-billing.service'
       - 'deploy/field-web.sh'
-      - 'deploy/deploy-design.sh'
-      - '.github/workflows/deploy-design.yml'
   workflow_dispatch:
 
 permissions:

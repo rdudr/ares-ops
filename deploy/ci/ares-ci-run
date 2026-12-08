@@ -4,7 +4,6 @@
 # The tarball comes on standard input.
 #
 #   ops <commit> [--config]   ARES (/opt/ares-ops): code, packages, restart, health check, roll back
-#   design                    Console preview pages (/opt/ares-design)
 #   field <app>               a field web app (/opt/ar-field/<app>)
 #
 # Two kinds of caller:
@@ -53,15 +52,11 @@ case "$VERB" in
     [ -z "$KEY" ] || [ "$KEY" = ops ] || die "this key cannot deploy ARES"
     [ "$CONFIG" = 0 ] || [ -z "$KEY" ] || die "CI cannot install server configuration"
     ;;
-  design)
-    [ "${#ARGS[@]}" = 1 ] || die "design takes no arguments"
-    [ -z "$KEY" ] || [ "$KEY" = ops ] || die "this key cannot deploy the preview"
-    ;;
   field)
     SLUG="${ARGS[1]:-}"
     [ "${#ARGS[@]}" = 2 ] && [[ " $FIELD_APPS " == *" $SLUG "* ]] || die "field needs one of: $FIELD_APPS"
     ;;
-  *) die "usage: ares-ci-run ops <commit> [--config] | design | field <app>" ;;
+  *) die "usage: ares-ci-run ops <commit> [--config] | field <app>" ;;
 esac
 
 # One deploy at a time.
@@ -99,10 +94,6 @@ swap_static() {
 }
 
 case "$VERB" in
-design)
-  unpack /opt/ares-design.new
-  swap_static /opt/ares-design /opt/ares-design.new https://api.arenergyservices.in/ api.arenergyservices.in
-  rm -f "$TGZ"; log "done: design"; exit 0 ;;
 field)
   install -d /opt/ar-field
   unpack "/opt/ar-field/$SLUG.new"

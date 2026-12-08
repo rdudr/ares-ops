@@ -1,7 +1,6 @@
 # Caddy gets and renews HTTPS certificates automatically.
-# Both names reach the same Node process and database. ops.arenergyservices.in serves the Console
-# from main; api.arenergyservices.in serves the app API (/api/) the same way, but its Console pages
-# are the preview of the design-change branch (static files in /opt/ares-design, deploy/deploy-design.sh).
+# Both names reach the same Node process and database and serve the same thing: the Console from
+# main and the app API (/api/). The apps use api.arenergyservices.in, people ops.arenergyservices.in.
 
 # Headers for the static apps this server hands out itself (APK page, field apps, Grid Lens, Report
 # Studio). The Node server sends its own with the Console and the API (lib/http.js securityHeaders).
@@ -120,43 +119,12 @@ ops.arenergyservices.in {
 	}
 }
 
-# The app API, plus the Console pages from the design-change branch. Same server, same accounts
-# and data: sign-in, every change and every sync go through /api/ exactly as on ops.
+# The app API, and the same Console as ops (main). The design-change preview that used to live here
+# was merged into main and retired on 2026-12-08.
 api.arenergyservices.in {
 	import ares_common
-	handle /api/* {
-		import ares_backend
-	}
-	# The AI report connector (lib/mcp.js).
-	handle /mcp {
-		import ares_backend
-	}
-	# The bill reader's worker runs WebAssembly: only its own files get that permission (server.js).
-	handle /vendor/ocr/* {
-		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' data:"
-			X-Content-Type-Options nosniff
-			Cache-Control "public, max-age=86400"
-		}
-		root * /opt/ares-design
-		file_server
-	}
 	handle {
-		# The same headers the Node server sends with its pages (lib/http.js securityHeaders).
-		header {
-			Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-			X-Content-Type-Options nosniff
-			X-Frame-Options DENY
-			Referrer-Policy no-referrer
-			X-Robots-Tag "noindex, nofollow"
-			Permissions-Policy "camera=(), microphone=(), geolocation=()"
-			Strict-Transport-Security "max-age=31536000; includeSubDomains"
-			Cache-Control no-cache
-		}
-		@hidden path /.* */.*
-		respond @hidden 404
-		root * /opt/ares-design
-		file_server
+		import ares_backend
 	}
 }
 
