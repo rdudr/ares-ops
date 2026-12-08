@@ -1733,4 +1733,5 @@ dialog.wide textarea{width:100%;resize:vertical;line-height:1.5}
 .lg-more summary{cursor:pointer;font-weight:600;font-size:14px;padding:6px 0}
 .lg-more .lg-form{margin-top:8px}
 @media (max-width:860px){.lg-side .lg-review{grid-template-columns:1fr}.lg-scanview{position:static}.lg-scanpane{height:52vh}}
+.nin.need{border-color:#E8A23A;background:#FFF7EA;box-shadow:0 0 0 3px rgba(232,162,58,.15)}
 .lg-del>*+*{margin-top:12px}.lg-del .foot{margin-top:18px}

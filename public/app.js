@@ -78,7 +78,7 @@ function currentFy() {
 
 // Generic dialog: build(form) fills the form; submit(form) returns a promise. Errors show inline.
 function openDialog(title, build, submit, { submitLabel = 'Save' } = {}) {
-  const err = h('div', { class: 'err', hidden: true });
+  const err = h('div', { class: 'err', role: 'alert', hidden: true });
   const fields = h('div');
   const form = h('form', { method: 'dialog' },
     h('h2', {}, title), fields, err,
@@ -98,6 +98,7 @@ function openDialog(title, build, submit, { submitLabel = 'Save' } = {}) {
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
+      err.scrollIntoView({ block: 'nearest' }); // the message sits below a long form
     } finally {
       btn.disabled = false;
     }
@@ -220,7 +221,8 @@ function loginScreen() {
     await api('POST', '/api/login', { login_id: val(f, 'login_id'), password: f.elements.password.value });
     writePref('ares-login-id', f.elements.remember.checked ? val(f, 'login_id') : '');
     await loadMe();
-    if (location.hash !== '#/billing') location.hash = '#/overview';
+    // The page asked for before signing in (a link to a company's Energy Ledger, say) opens now.
+    if (!/^#\/[a-z]/.test(location.hash)) location.hash = '#/overview';
     route();
   }, 'Sign in', { busyLabel: 'Signing in…', note: 'Five wrong passwords lock the account from that network for 15 minutes; an admin can unlock it sooner. You are signed out after 30 minutes idle.' });
   // A remembered Login ID: start in the password box.
@@ -295,6 +297,7 @@ const ICONS = {
   apps: ['M4 4h6v6H4z', 'M14 4h6v6h-6z', 'M4 14h6v6H4z', 'M14 14h6v6h-6z'],
   phone: ['M7 2.5h10a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z', 'M10.5 18.5h3'],
   download: ['M12 3v12', 'M7 10l5 5 5-5', 'M5 21h14'],
+  upload: ['M12 21V9', 'M7 14l5-5 5 5', 'M5 3h14'],
   guide: ['M4 5a2 2 0 0 1 2-2h5v17H6a2 2 0 0 0-2 2z', 'M20 5a2 2 0 0 0-2-2h-5v17h5a2 2 0 0 1 2 2z'],
   external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
   lock: ['M6 11h12v10H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3', 'M12 15v2'],
@@ -657,6 +660,8 @@ async function route() {
     : page === 'apps' && param ? h2 => appPage(h2, decodeURIComponent(param))
       : ({ overview, pipeline: pipelinePage, 'team-activity': teamActivity, team, audits, tasks, activity, account, apps: appsPage, guide: guidePage, reports: reportsPage, 'report-studio': reportStudioPage, more: morePage }[page] || overview);
   const holder = h('div', { class: 'page' }, h('p', { class: 'muted' }, 'Loading…'));
+  const titled = [...menuPages(), ...fieldPages()].find(p => p.id === (page === 'audit' ? 'audits' : page === 'apps' && param ? `apps/${param}` : page));
+  document.title = `${titled?.label || titled?.title || (page === 'guide' ? 'Getting started' : 'Overview')} · ARES Console`;
   const activeId = page === 'audit' ? 'audits' : page === 'apps' && param ? `apps/${param}` : page;
   // Energy Ledger opened in its own window: the company's data and nothing around it.
   if (solo) root.replaceChildren(holder);

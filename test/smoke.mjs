@@ -291,6 +291,8 @@ await step('putting a person on hold blocks them at once, even mid-session', asy
   const r = await two('POST', '/api/sync', { since: twoSince, records: [rec('C-09', Date.now())] });
   assert.equal(r.data.code, 'status_hold');
   assert.equal((await two('POST', '/api/sync', {})).status, 401); // and the session is gone
+  const onHold = await admin('POST', '/api/tasks', { audit_id: auditId, title: 'Record the compressors', assignee: p2.id });
+  assert.equal(onHold.status, 400); assert.match(onHold.data.error, /cannot be given a task/);
   const l = await appLogin('fl.two', p2.pw, 'air');
   assert.equal(l.data.code, 'status_hold');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM records WHERE tag = 'C-09'").get().n, 0);
