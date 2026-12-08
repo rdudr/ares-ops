@@ -208,6 +208,23 @@ function setupScreen() {
   }, 'Create account', { busyLabel: 'Creating…' });
 }
 
+/* The website's QR code on the sign-in page: scan it to open the same site on a phone. */
+const SITE_QR_ROWS = ['11111110101100001111101111111', '10000010010011101100001000001', '10111010100010010110101011101', '10111010100001010001101011101', '10111010100100011110101011101', '10000010110000010110001000001', '11111110101010101010101111111', '00000000011110100011100000000', '00111111000101101011010111101', '00001101110111010011100010100', '00100110100111110011001100001', '00111001011000001010111100010', '01010110111011100100100011101', '00001101000001110000011101110', '00101110100101101001011010000', '10001101110001111100011111000', '10110110010110100101101001011', '00010100111011001110011100000', '10000110110101100101110101101', '10101000110101010100001101011', '11001110010111001111111111010', '00000000010000110100100010010', '11111110110001010101101010110', '10000010110101110100100011110', '10111010110001110101111110111', '10111010100110101000011001110', '10111010100010101110111011101', '10000010000100010001110010110', '11111110010001000100110110000'];
+function siteQr() {
+  const NS = 'http://www.w3.org/2000/svg', n = SITE_QR_ROWS.length;
+  let d = '';
+  SITE_QR_ROWS.forEach((row, y) => { for (const m of row.matchAll(/1+/g)) d += `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`; });
+  const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  for (const [k, v] of Object.entries({ viewBox: `-2 -2 ${n + 4} ${n + 4}`, width: 96, height: 96, 'shape-rendering': 'crispEdges', role: 'img', 'aria-label': 'QR code for arenergyservices.in' })) svg.setAttribute(k, v);
+  path.setAttribute('d', d); path.setAttribute('fill', '#000'); svg.append(path);
+  svg.style.background = '#fff'; svg.style.flex = '0 0 auto';
+  const text = h('div', {},
+    h('strong', {}, 'arenergyservices.in'),
+    h('div', {}, 'Scan to visit our website'));
+  const box = h('div', { class: 'site-qr' }, svg, text);
+  return box;
+}
+
 function loginScreen() {
   const saved = readPref('ares-login-id', '');
   gate('Sign in', 'For Super Admins and Admins. Field engineers sign in from their app.', [
@@ -224,7 +241,7 @@ function loginScreen() {
     // The page asked for before signing in (a link to a company's Energy Ledger, say) opens now.
     if (!/^#\/[a-z]/.test(location.hash)) location.hash = '#/overview';
     route();
-  }, 'Sign in', { busyLabel: 'Signing in…', note: 'Five wrong passwords lock the account from that network for 15 minutes; an admin can unlock it sooner. You are signed out after 30 minutes idle.' });
+  }, 'Sign in', { busyLabel: 'Signing in…', note: 'Five wrong passwords lock the account from that network for 15 minutes; an admin can unlock it sooner. You are signed out after 30 minutes idle.', below: siteQr() });
   // A remembered Login ID: start in the password box.
   if (saved) root.querySelector('input[name=password]')?.focus();
 }
@@ -1175,7 +1192,7 @@ function cardFields(f, u, { loginId = false, manage = false } = {}) {
     h('div', { class: 'fgrid' },
       field('Full name', h('input', { type: 'text', name: 'name', value: u.name || '', required: true, maxlength: 80 })),
       loginId
-        ? field('Login ID', h('input', { type: 'text', name: 'login_id', required: true, autocomplete: 'off' }), 'e.g. ravi.k')
+        ? field('Login ID', h('input', { type: 'text', name: 'login_id', required: true, autocomplete: 'off' }), 'Lowercase letters and numbers, usually the first name')
         : field('Position', h('input', { type: 'text', name: 'position', value: u.position || '', maxlength: 80 }), 'e.g. Energy Auditor')),
     loginId && h('div', { style: 'margin-top:12px' },
       field('Position', h('input', { type: 'text', name: 'position', value: u.position || '', maxlength: 80 }), 'e.g. Energy Auditor')),
