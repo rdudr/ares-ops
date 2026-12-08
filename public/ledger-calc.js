@@ -91,7 +91,7 @@ export const blankBaseline = () => ({
 export const blankGhg = () => ({
   schema: 'ares-ledger-ghg/v1',
   fy: '', basis: 'average', crossBorder: true, gridEF: null, cea: null, defra: null,
-  meterName: 'ABT meter', site: '', lines: [], reOffset: null, reOffsetSince: '', scope3Note: '', inventoryLink: '',
+  meterName: 'ABT meter', site: '', lines: [], reOffset: null, reOffsetSince: '', scope3Note: '',
 });
 
 // ---------- tariff orders ----------
