@@ -3265,6 +3265,9 @@ async function reportStudioPage(holder) {
       h('div', { class: 'muted' }, `${a.template === 'detailed' ? 'Detailed' : 'Walkthrough'} report · ${ago(a.draft_updated_at)}${a.draft_updated_by ? ` by ${a.draft_updated_by}` : ''}`));
   const ai = a => a.synthetic ? h('span', { class: 'pill tag' }, 'Demo') : a.ai_access ? h('span', { class: 'pill tag' }, `AI until ${fmtDate(a.ai_until)}`) : h('span', { class: 'muted small' }, 'Off');
   const withDraft = d.audits.filter(a => a.sections).length;
+  // A report opens straight in Report Studio, from its button or anywhere on its row (not the audit's page).
+  const openReport = a => d.can_connect ? openTool('report', a.id)
+    : toast('Report Studio is not given to you yet. Ask the Super Admin under Team & access.');
   holder.replaceChildren(
     h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Report Studio'),
       h('p', { class: 'muted small' }, 'Claude writes the report from the field apps’ figures; your team accepts, edits or rejects each section on the audit’s page. ',
@@ -3274,13 +3277,16 @@ async function reportStudioPage(holder) {
     h('div', { class: 'card scroll' }, d.audits.length ? h('table', {},
       h('caption', { class: 'sr' }, `Audits and their report drafts: ${withDraft} with a draft`),
       h('thead', {}, h('tr', {}, h('th', {}, 'Company'), h('th', {}, 'Audit'), h('th', {}, 'Stage'), h('th', {}, 'Report draft'), h('th', {}, 'AI access'), h('th', {}, ''))),
-      h('tbody', {}, d.audits.map(a => h('tr', {},
+      h('tbody', {}, d.audits.map(a => h('tr', { class: 'rowlink', tabindex: '0', title: 'Open this report in Report Studio',
+        onclick: () => openReport(a),
+        onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openReport(a); } } },
         h('td', {}, h('b', {}, a.client_name), h('div', { class: 'small muted' }, a.site_name, ' · ', h('span', { class: 'pill tag' }, a.industry_tag))),
         h('td', {}, a.title, h('div', { class: 'small muted' }, a.id, ' · ', a.fy)),
         h('td', { class: 'small' }, stage(a)),
         h('td', {}, progress(a), a.pdf_final ? h('div', { class: 'small' }, 'Final PDF printed') : null),
         h('td', {}, ai(a)),
-        h('td', {}, h('a', { class: 'btn ghost sm', href: `#/audit/${encodeURIComponent(a.id)}` }, a.sections ? 'Review' : 'Open'))))))
+        h('td', {}, h('button', { class: 'btn ghost sm', type: 'button', tabindex: '-1', onclick: e => { e.stopPropagation(); openReport(a); } },
+          CLOSED.has(a.status) ? 'View in Report Studio' : 'Open in Report Studio', icon('external')))))))
       : h('p', { class: 'empty' }, 'No audits yet. Register a company under Audits first.')));
 }
 

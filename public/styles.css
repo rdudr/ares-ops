@@ -256,6 +256,9 @@ th{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
 td{border-bottom:1px solid var(--sep-2)}
 tbody tr:last-child td{border-bottom:0}
 tbody tr:hover td{background:var(--fill-2)}
+/* A row that opens something (Report Studio's list): the whole row is the target. */
+tr.rowlink{cursor:pointer}
+tr.rowlink:focus-visible{outline:2px solid var(--olive);outline-offset:-2px}
 th button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:6px}
 th button:hover{color:var(--deep)}
 th button:focus-visible{outline:2px solid var(--olive-2);outline-offset:2px}
