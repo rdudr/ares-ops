@@ -1,4 +1,70 @@
 {
+ "KU-261214-1455-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares caf247c",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261214-1435-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 910ccc4",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261214-1432-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 791b007",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1703-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 1f11065",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1656-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 9ba966a",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1652-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 3241f31",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1649-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 83c16c4",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1648-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 07cd140",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1643-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares b4748a8",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261211-1256-PMN": {
+  "status": "ported",
+  "ar_ref": "report_studio_ares 99131cb",
+  "at": "2026-12-14",
+  "note": ""
+ },
+ "KU-261210-1847-SITE": {
+  "status": "not-applicable",
+  "ar_ref": "",
+  "at": "2026-12-14",
+  "note": "KISEM website, Inventory WTEA or the KISEM download page: none in AR"
+ },
  "KU-261208-1638-CON": {
   "status": "ported",
   "ar_ref": "ares-ops 72b525f",
