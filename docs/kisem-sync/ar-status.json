@@ -1266,10 +1266,10 @@
   "note": ""
  },
  "KU-261117-1540-PQA": {
-  "status": "pr-open",
+  "status": "ported",
   "ar_ref": "ares-power fec6ab5, ares-air edc2241, ares-xmer 7396a99",
-  "at": "2026-12-01",
-  "note": ""
+  "at": "2026-12-14",
+  "note": "merged to main (checked 14 Dec)"
  },
  "KU-261117-1540-MLA": {
   "status": "ported",
@@ -1380,10 +1380,10 @@
   "note": "KISEM's website; AR has its own (AR-Enterprise-website-design)"
  },
  "KU-261117-1101-CON": {
-  "status": "pr-open",
+  "status": "ported",
   "ar_ref": "ares-ops 30fb33f",
-  "at": "2026-12-01",
-  "note": ""
+  "at": "2026-12-14",
+  "note": "merged to main (checked 14 Dec)"
  },
  "KU-261116-1904-THX": {
   "status": "not-applicable",
@@ -2196,10 +2196,10 @@
   "note": ""
  },
  "KU-261112-2026-CON": {
-  "status": "pr-open",
+  "status": "ported",
   "ar_ref": "ares-ops 30fb33f",
-  "at": "2026-12-01",
-  "note": ""
+  "at": "2026-12-14",
+  "note": "merged to main (checked 14 Dec)"
  },
  "KU-261112-2023-CON": {
   "status": "not-applicable",
